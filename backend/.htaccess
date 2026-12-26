@@ -1,0 +1,9 @@
+# Prevent Apache from serving Node.js backend source files, dependencies,
+# or configuration when the project resides under XAMPP htdocs.
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>
