@@ -32,6 +32,7 @@ abstract class IncidentService {
     required int incidentId,
     required String status,
     String? reviewNotes,
+    bool? broadcastAlert,
   });
 
   Future<ServiceResult<void>> updateUserLocation({
@@ -331,6 +332,7 @@ class HttpIncidentService implements IncidentService {
     required int incidentId,
     required String status,
     String? reviewNotes,
+    bool? broadcastAlert,
   }) async {
     final AuthSession? session = await authRepository.checkCurrentSession();
     if (session == null || session.accessToken.isEmpty) {
@@ -352,6 +354,7 @@ class HttpIncidentService implements IncidentService {
               'status': status,
               if (reviewNotes != null && reviewNotes.trim().isNotEmpty)
                 'review_notes': reviewNotes.trim(),
+              'broadcast_alert': ?broadcastAlert,
             }),
           )
           .timeout(timeout);

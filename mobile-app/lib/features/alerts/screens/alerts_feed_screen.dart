@@ -10,6 +10,7 @@ import 'package:dmeas_mobile/core/theme/app_spacing.dart';
 import 'package:dmeas_mobile/core/utils/service_result.dart';
 import 'package:dmeas_mobile/core/widgets/dmeas_status_banner.dart';
 import 'package:dmeas_mobile/features/alerts/models/emergency_alert.dart';
+import 'package:dmeas_mobile/features/alerts/screens/civilian_alert_map_screen.dart';
 import 'package:dmeas_mobile/features/alerts/services/http_alert_service.dart';
 import 'package:dmeas_mobile/features/auth/models/auth_models.dart';
 import 'package:dmeas_mobile/features/auth/models/user_role.dart';
@@ -72,6 +73,10 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
   List<IncidentReport> _help1Km = <IncidentReport>[];
   List<IncidentReport> _route5Km = <IncidentReport>[];
   Timer? _proximityPollTimer;
+  final Set<int> _seenAlertIds = <int>{};
+  final Set<int> _dismissedBannerIds = <int>{};
+  bool _hasLoadedAlertsOnce = false;
+  ResolvedLocation? _lastKnownLocation;
 
   bool get _hasProximity => widget.incidentService != null;
 
@@ -85,7 +90,10 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
     if (_hasProximity) {
       _proximityPollTimer = Timer.periodic(
         const Duration(seconds: 20),
-        (_) => _loadProximityIncidents(silent: true),
+        (_) {
+          _loadProximityIncidents(silent: true);
+          _loadAlerts(silent: true);
+        },
       );
     }
   }
@@ -165,6 +173,9 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
 
     final ResolvedLocation? loc = await widget.locationHelper
         .fetchCurrentLocation(reverseGeocode: false);
+    if (loc != null) {
+      _lastKnownLocation = loc;
+    }
     final ServiceResult<IncidentListResponse> res = await svc.fetchIncidents(
       lat: loc?.latitude ?? 6.9271,
       lng: loc?.longitude ?? 79.8612,
@@ -217,35 +228,93 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
     super.dispose();
   }
 
-  Future<void> _loadAlerts() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+  Future<void> _triggerAlertVibration() async {
+    try {
+      await HapticFeedback.heavyImpact();
+    } catch (_) {
+      // Fail gracefully on Flutter Web / unsupported platforms.
+    }
+  }
+
+  EmergencyAlert? get _featuredBannerAlert {
+    final Iterable<EmergencyAlert> activeGeo = _alerts.where(
+      (EmergencyAlert a) =>
+          a.status == 'active' &&
+          a.hasCoordinates &&
+          !_dismissedBannerIds.contains(a.id),
+    );
+    for (final EmergencyAlert a in activeGeo) {
+      if (a.isNearbyHelp) return a;
+    }
+    return activeGeo.isNotEmpty ? activeGeo.first : null;
+  }
+
+  Future<void> _loadAlerts({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
+
+    ResolvedLocation? loc = _lastKnownLocation;
+    if (loc == null && _hasProximity) {
+      loc = await widget.locationHelper.fetchCurrentLocation(
+        reverseGeocode: false,
+      );
+      if (loc != null) {
+        _lastKnownLocation = loc;
+      }
+    }
 
     final ServiceResult<AlertListResponse> result = await widget.alertService
         .fetchAlerts(
           status: _activeOnly ? 'active' : null,
           severity: _selectedSeverity,
           district: _selectedDistrict,
+          lat: loc?.latitude,
+          lng: loc?.longitude,
           search: _searchQuery.isEmpty ? null : _searchQuery,
           limit: 50,
         );
 
     if (!mounted) return;
 
+    bool hasNewUrgentAlert = false;
+    if (result.isSuccess && result.data != null) {
+      final List<EmergencyAlert> nextItems = result.data!.items;
+      if (_hasLoadedAlertsOnce) {
+        for (final EmergencyAlert item in nextItems) {
+          if (item.status == 'active' &&
+              !_seenAlertIds.contains(item.id) &&
+              (item.isNearbyHelp || item.hasCoordinates)) {
+            hasNewUrgentAlert = true;
+            break;
+          }
+        }
+      }
+      for (final EmergencyAlert item in nextItems) {
+        _seenAlertIds.add(item.id);
+      }
+      _hasLoadedAlertsOnce = true;
+    }
+
     setState(() {
       _isLoading = false;
       if (result.isSuccess && result.data != null) {
         _alerts = result.data!.items;
         _errorMessage = null;
-      } else {
+      } else if (!silent) {
         _errorMessage = result.message;
         _errorTone = result.isUnavailable
             ? StatusBannerTone.warning
             : StatusBannerTone.error;
       }
     });
+
+    if (hasNewUrgentAlert) {
+      _triggerAlertVibration();
+    }
   }
 
   Future<void> _handleSignOut() async {
@@ -416,6 +485,25 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
                     ],
                   ),
                 ),
+              ),
+
+            // Prominent in-app emergency banner for 600m Nearby Help & District Verified Alerts
+            if (_featuredBannerAlert != null)
+              _LiveEmergencyBanner(
+                alert: _featuredBannerAlert!,
+                onDismiss: () {
+                  setState(
+                    () => _dismissedBannerIds.add(_featuredBannerAlert!.id),
+                  );
+                },
+                onOpenMap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext _) =>
+                          CivilianAlertMapScreen(alert: _featuredBannerAlert!),
+                    ),
+                  );
+                },
               ),
 
             // Official alert filters (shown only on Official tab)
@@ -1974,6 +2062,116 @@ class _ProximityIncidentCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LiveEmergencyBanner extends StatelessWidget {
+  const _LiveEmergencyBanner({
+    required this.alert,
+    required this.onDismiss,
+    required this.onOpenMap,
+  });
+
+  final EmergencyAlert alert;
+  final VoidCallback onDismiss;
+  final VoidCallback onOpenMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colorScheme = theme.colorScheme;
+    final bool isNearby = alert.isNearbyHelp;
+    final Color accent = isNearby
+        ? const Color(0xFFDC2626)
+        : const Color(0xFFEA580C);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.sm,
+        AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        border: Border(
+          bottom: BorderSide(color: accent.withValues(alpha: 0.35)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  isNearby ? Icons.sos_rounded : Icons.warning_amber_rounded,
+                  size: 18,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      alert.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      alert.message,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Dismiss',
+                onPressed: onDismiss,
+                icon: const Icon(Icons.close_rounded, size: 18),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: onOpenMap,
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: Icon(
+                isNearby ? Icons.location_on_outlined : Icons.alt_route_rounded,
+                size: 15,
+              ),
+              label: Text(isNearby ? 'View Location' : 'View Safe Route'),
+            ),
+          ),
+        ],
       ),
     );
   }

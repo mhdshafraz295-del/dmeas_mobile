@@ -25,6 +25,12 @@ class EmergencyAlert {
     required this.createdAt,
     this.resolvedAt,
     this.createdByName,
+    this.alertScope = 'district',
+    this.latitude,
+    this.longitude,
+    this.radiusKm,
+    this.sourceIncidentId,
+    this.distanceKm,
   });
 
   final int id;
@@ -41,6 +47,15 @@ class EmergencyAlert {
   final DateTime createdAt;
   final DateTime? resolvedAt;
   final String? createdByName;
+  final String alertScope;
+  final double? latitude;
+  final double? longitude;
+  final double? radiusKm;
+  final int? sourceIncidentId;
+  final double? distanceKm;
+
+  bool get isNearbyHelp => alertScope == 'nearby_help';
+  bool get hasCoordinates => latitude != null && longitude != null;
 
   /// Returns the title in [language], falling back to English if unavailable.
   String localizedTitle(AlertLanguage language) {
@@ -124,7 +139,32 @@ class EmergencyAlert {
           ? DateTime.tryParse(json['resolvedAt'] as String)
           : null,
       createdByName: _nullableTrimmed(json['createdByName']),
+      alertScope:
+          ((json['alertScope'] ?? json['alert_scope']) as String?)
+              ?.trim()
+              .toLowerCase() ??
+          'district',
+      latitude: _nullableDouble(json['latitude']),
+      longitude: _nullableDouble(json['longitude']),
+      radiusKm: _nullableDouble(json['radiusKm'] ?? json['radius_km']),
+      sourceIncidentId: _nullableInt(
+        json['sourceIncidentId'] ?? json['source_incident_id'],
+      ),
+      distanceKm: _nullableDouble(json['distanceKm'] ?? json['distance_km']),
     );
+  }
+
+  static double? _nullableDouble(Object? raw) {
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString().trim());
+  }
+
+  static int? _nullableInt(Object? raw) {
+    if (raw == null) return null;
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw.toString().trim());
   }
 
   static String? _nullableTrimmed(Object? raw) {

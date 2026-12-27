@@ -137,6 +137,7 @@ export function createApp({
   });
   const incidentService = new IncidentService({
     incidentRepository,
+    alertRepository,
     auditRepository,
     emailService: resolvedEmailService,
   });

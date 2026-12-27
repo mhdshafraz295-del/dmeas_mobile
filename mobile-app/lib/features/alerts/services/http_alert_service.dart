@@ -15,6 +15,8 @@ abstract class AlertService {
     String? status,
     String? severity,
     String? district,
+    double? lat,
+    double? lng,
     String? search,
     int page = 1,
     int limit = 25,
@@ -55,6 +57,8 @@ class HttpAlertService implements AlertService {
     String? status,
     String? severity,
     String? district,
+    double? lat,
+    double? lng,
     String? search,
     int page = 1,
     int limit = 25,
@@ -78,6 +82,10 @@ class HttpAlertService implements AlertService {
     }
     if (district != null && district.isNotEmpty) {
       queryParams['district'] = district;
+    }
+    if (lat != null && lng != null) {
+      queryParams['lat'] = lat.toString();
+      queryParams['lng'] = lng.toString();
     }
     if (search != null && search.trim().isNotEmpty) {
       queryParams['search'] = search.trim();

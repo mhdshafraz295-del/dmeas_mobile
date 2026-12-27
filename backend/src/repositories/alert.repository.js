@@ -1,3 +1,13 @@
+const HAVERSINE_ALERTS_KM = `(
+  6371 * ACOS(
+    LEAST(1.0, GREATEST(-1.0,
+      COS(RADIANS(?)) * COS(RADIANS(a.latitude)) *
+      COS(RADIANS(a.longitude) - RADIANS(?)) +
+      SIN(RADIANS(?)) * SIN(RADIANS(a.latitude))
+    ))
+  )
+)`;
+
 /**
  * Parameterized SQL repository for Module 2: Emergency Alerts.
  */
@@ -30,12 +40,21 @@ export class AlertRepository {
     severity,
     disasterType,
     district,
+    lat = null,
+    lng = null,
+    viewerRole = null,
+    viewerUserId = null,
     search,
     page,
     limit,
   }) {
     const where = [];
     const params = [];
+    const hasCoords =
+      lat !== null &&
+      lat !== undefined &&
+      lng !== null &&
+      lng !== undefined;
 
     if (status) {
       where.push('a.status = ?');
@@ -51,12 +70,24 @@ export class AlertRepository {
       where.push('a.disaster_type = ?');
       params.push(disasterType);
     }
+    if (viewerRole === 'civilian') {
+      if (hasCoords) {
+        where.push(
+          `(a.alert_scope = 'district' OR (a.alert_scope = 'nearby_help' AND a.latitude IS NOT NULL AND a.longitude IS NOT NULL AND a.created_by <> ? AND ${HAVERSINE_ALERTS_KM} <= COALESCE(a.radius_km, 0.6)))`
+        );
+        params.push(viewerUserId ?? 0, lat, lng, lat);
+      } else {
+        where.push("a.alert_scope = 'district'");
+      }
+    }
     if (district) {
       if (district === 'ALL') {
-        where.push("JSON_CONTAINS(a.target_districts, '\"ALL\"')");
+        where.push(
+          "(a.alert_scope = 'nearby_help' OR JSON_CONTAINS(a.target_districts, '\"ALL\"'))"
+        );
       } else {
         where.push(
-          "(JSON_CONTAINS(a.target_districts, JSON_QUOTE(?)) OR JSON_CONTAINS(a.target_districts, '\"ALL\"'))"
+          "(a.alert_scope = 'nearby_help' OR JSON_CONTAINS(a.target_districts, JSON_QUOTE(?)) OR JSON_CONTAINS(a.target_districts, '\"ALL\"'))"
         );
         params.push(district);
       }
@@ -86,6 +117,11 @@ export class AlertRepository {
        FROM emergency_alerts`
     );
 
+    const distanceSelect = hasCoords
+      ? `CASE WHEN a.latitude IS NOT NULL AND a.longitude IS NOT NULL THEN ${HAVERSINE_ALERTS_KM} ELSE NULL END AS distance_km`
+      : 'NULL AS distance_km';
+    const selectParams = hasCoords ? [lat, lng, lat] : [];
+
     const [rows] = await this.pool.execute(
       `SELECT a.id,
               a.title,
@@ -98,6 +134,12 @@ export class AlertRepository {
               a.severity,
               a.target_districts,
               a.status,
+              a.alert_scope,
+              a.latitude,
+              a.longitude,
+              a.radius_km,
+              a.source_incident_id,
+              ${distanceSelect},
               a.created_by,
               u_created.full_name AS created_by_name,
               u_created.email AS created_by_email,
@@ -112,7 +154,7 @@ export class AlertRepository {
        ${whereClause}
        ORDER BY a.created_at DESC, a.id DESC
        LIMIT ? OFFSET ?`,
-      [...params, limit, offset]
+      [...selectParams, ...params, limit, offset]
     );
 
     return {
@@ -140,6 +182,11 @@ export class AlertRepository {
               a.severity,
               a.target_districts,
               a.status,
+              a.alert_scope,
+              a.latitude,
+              a.longitude,
+              a.radius_km,
+              a.source_incident_id,
               a.created_by,
               u_created.full_name AS created_by_name,
               u_created.email AS created_by_email,
@@ -194,6 +241,11 @@ export class AlertRepository {
       disasterType,
       severity,
       targetDistricts,
+      alertScope = 'district',
+      latitude = null,
+      longitude = null,
+      radiusKm = null,
+      sourceIncidentId = null,
       createdBy,
     },
     connection
@@ -202,9 +254,10 @@ export class AlertRepository {
       `INSERT INTO emergency_alerts (
          title, title_si, title_ta, message, message_si, message_ta,
          disaster_type, severity, target_districts,
-         status, created_by, created_at
+         status, alert_scope, latitude, longitude, radius_km, source_incident_id,
+         created_by, created_at
        )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, UTC_TIMESTAMP())`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`,
       [
         title,
         titleSi,
@@ -215,10 +268,29 @@ export class AlertRepository {
         disasterType,
         severity,
         JSON.stringify(targetDistricts),
+        alertScope,
+        latitude,
+        longitude,
+        radiusKm,
+        sourceIncidentId,
         createdBy,
       ]
     );
     return Number(result.insertId);
+  }
+
+  async resolveNearbyHelpAlertsForIncident(
+    { sourceIncidentId, resolvedBy },
+    connection
+  ) {
+    await connection.execute(
+      `UPDATE emergency_alerts
+       SET status = 'resolved', resolved_at = UTC_TIMESTAMP(), resolved_by = ?
+       WHERE source_incident_id = ?
+         AND alert_scope = 'nearby_help'
+         AND status = 'active'`,
+      [resolvedBy, sourceIncidentId]
+    );
   }
 
   async updateAlertStatus({ id, status, resolvedBy }, connection) {

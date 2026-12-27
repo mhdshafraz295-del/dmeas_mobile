@@ -32,6 +32,7 @@ class OfficerApplicationScreen extends StatefulWidget {
     super.key,
     required this.service,
     this.isEmailVerifiedByServer = false,
+    this.verificationToken,
     this.documentPicker,
   });
 
@@ -39,6 +40,7 @@ class OfficerApplicationScreen extends StatefulWidget {
 
   /// Must only be set from a real backend confirmation (defaults to `false`).
   final bool isEmailVerifiedByServer;
+  final String? verificationToken;
   final DocumentPickerCallback? documentPicker;
 
   @override
@@ -59,6 +61,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
   final TextEditingController _organizationController = TextEditingController();
 
   int _currentStep = 0;
+  late bool _isEmailVerifiedByServer;
   String? _selectedDistrict;
   SelectedEmploymentDocument? _selectedDocument;
   String? _documentError;
@@ -68,6 +71,64 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
   StatusBannerTone _step3NoticeTone = StatusBannerTone.warning;
   String? _submitNotice;
   StatusBannerTone _submitNoticeTone = StatusBannerTone.warning;
+
+  @override
+  void initState() {
+    super.initState();
+    _isEmailVerifiedByServer = widget.isEmailVerifiedByServer;
+    final String? token = widget.verificationToken?.trim();
+    if (token != null && token.isNotEmpty) {
+      _currentStep = 2;
+      _verifyEmailToken(token);
+    }
+  }
+
+  Future<void> _verifyEmailToken(String token) async {
+    setState(() {
+      _isSendingVerification = true;
+      _step3Notice = 'Verifying your application email...';
+      _step3NoticeTone = StatusBannerTone.info;
+    });
+
+    final ServiceResult<VerifiedOfficerApplicantSession> result = await widget
+        .service
+        .verifyApplicantEmail(token: token);
+
+    if (!mounted) return;
+
+    setState(() {
+      _isSendingVerification = false;
+      if (result.isSuccess && result.data != null) {
+        final VerifiedOfficerApplicantSession session = result.data!;
+        _isEmailVerifiedByServer = true;
+        if (session.fullName.isNotEmpty) {
+          _fullNameController.text = session.fullName;
+        }
+        if (session.email.isNotEmpty) {
+          _emailController.text = session.email;
+        }
+        if (session.phone.isNotEmpty) {
+          _phoneController.text = session.phone;
+        }
+        if (session.officerId.isNotEmpty) {
+          _officerIdController.text = session.officerId;
+        }
+        if (session.department.isNotEmpty) {
+          _organizationController.text = session.department;
+        }
+        if (session.district.isNotEmpty) {
+          _selectedDistrict = session.district;
+        }
+        _step3Notice = result.message;
+        _step3NoticeTone = StatusBannerTone.success;
+      } else {
+        _step3Notice = result.message;
+        _step3NoticeTone = result.isUnavailable
+            ? StatusBannerTone.warning
+            : StatusBannerTone.error;
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -125,7 +186,14 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
     });
 
     final ServiceResult<void> result = await widget.service
-        .requestApplicantEmailVerification(email: _emailController.text.trim());
+        .requestApplicantEmailVerification(
+          email: _emailController.text.trim(),
+          fullName: _fullNameController.text.trim(),
+          phone: _phoneController.text.trim(),
+          officerId: _officerIdController.text.trim(),
+          department: _organizationController.text.trim(),
+          district: _selectedDistrict,
+        );
 
     if (!mounted) {
       return;
@@ -143,7 +211,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
   }
 
   Future<void> _pickDocument() async {
-    if (!widget.isEmailVerifiedByServer) {
+    if (!_isEmailVerifiedByServer) {
       return;
     }
 
@@ -156,7 +224,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
       final FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: AppConstants.allowedDocumentExtensions,
-        withData: false,
+        withData: true,
       );
       if (result == null || result.files.isEmpty) {
         return;
@@ -167,6 +235,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
         fileName: file.name,
         sizeBytes: file.size,
         extension: extension,
+        bytes: file.bytes,
       );
     }
 
@@ -191,7 +260,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
 
   Future<void> _handleSubmit() async {
     FocusScope.of(context).unfocus();
-    if (!widget.isEmailVerifiedByServer) {
+    if (!_isEmailVerifiedByServer) {
       setState(() {
         _submitNotice =
             'Email verification must be confirmed by the DMEAS backend before '
@@ -214,7 +283,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
         officerId: _officerIdController.text.trim(),
         organization: _organizationController.text.trim(),
         district: _selectedDistrict ?? '',
-        emailVerifiedByServer: widget.isEmailVerifiedByServer,
+        emailVerifiedByServer: _isEmailVerifiedByServer,
         employmentDocument: _selectedDocument,
       ),
     );
@@ -398,18 +467,18 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         DmeasStatusBanner(
-          title: widget.isEmailVerifiedByServer
+          title: _isEmailVerifiedByServer
               ? 'Email verified by server'
               : AppStrings.officerEmailVerificationRequiredTitle,
-          message: widget.isEmailVerifiedByServer
+          message: _isEmailVerifiedByServer
               ? 'Your email address has been verified. You may now select your '
                     'employment proof document.'
               : AppStrings.officerEmailVerificationRequiredBody,
-          tone: widget.isEmailVerifiedByServer
+          tone: _isEmailVerifiedByServer
               ? StatusBannerTone.success
               : StatusBannerTone.warning,
         ),
-        if (!widget.isEmailVerifiedByServer) ...<Widget>[
+        if (!_isEmailVerifiedByServer) ...<Widget>[
           const SizedBox(height: AppSpacing.md),
           DmeasSecondaryButton(
             label: _isSendingVerification
@@ -433,7 +502,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
         ],
         const SizedBox(height: AppSpacing.md),
         DocumentPickerCard(
-          isEmailVerifiedByServer: widget.isEmailVerifiedByServer,
+          isEmailVerifiedByServer: _isEmailVerifiedByServer,
           selectedDocument: _selectedDocument,
           validationError: _documentError,
           onPickDocument: _pickDocument,
@@ -504,7 +573,7 @@ class _OfficerApplicationScreenState extends State<OfficerApplicationScreen> {
           entries: <MapEntry<String, String>>[
             MapEntry<String, String>(
               'Email Verification',
-              widget.isEmailVerifiedByServer
+              _isEmailVerifiedByServer
                   ? 'Verified by server'
                   : 'Pending server verification',
             ),

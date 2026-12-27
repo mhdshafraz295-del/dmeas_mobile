@@ -24,6 +24,7 @@ import 'package:dmeas_mobile/features/officer_application/models/officer_applica
 import 'package:dmeas_mobile/features/officer_application/screens/officer_activation_screen.dart';
 import 'package:dmeas_mobile/features/officer_application/screens/officer_application_screen.dart';
 import 'package:dmeas_mobile/features/officer_application/screens/officer_application_status_screen.dart';
+import 'package:dmeas_mobile/features/officer_application/services/http_officer_application_service.dart';
 import 'package:dmeas_mobile/features/officer_application/services/officer_application_service.dart';
 import 'package:dmeas_mobile/features/settings/screens/appearance_settings_screen.dart';
 import 'package:dmeas_mobile/features/settings/services/theme_service.dart';
@@ -74,8 +75,7 @@ class _DmeasAppState extends State<DmeasApp> {
         widget.incidentService ??
         HttpIncidentService(authRepository: _authRepository);
     _officerApplicationService =
-        widget.officerApplicationService ??
-        const UnconnectedOfficerApplicationService();
+        widget.officerApplicationService ?? HttpOfficerApplicationService();
   }
 
   @override
@@ -129,16 +129,30 @@ class _DmeasAppState extends State<DmeasApp> {
         );
       case AppRoutes.officerApplication:
         page = OfficerApplicationScreen(service: _officerApplicationService);
+      case AppRoutes.officerApplicationVerifyEmail:
+        String? token = uri.queryParameters['token'];
+        if ((token == null || token.trim().isEmpty) && kIsWeb) {
+          token = _extractTokenFromWebFragment();
+        }
+        page = OfficerApplicationScreen(
+          service: _officerApplicationService,
+          verificationToken: token,
+        );
       case AppRoutes.officerApplicationStatus:
         final OfficerApplicationRecord? record =
             args is OfficerApplicationRecord ? args : null;
         page = OfficerApplicationStatusScreen(record: record);
       case AppRoutes.officerActivation:
-        final String? token = uri.queryParameters['token'];
+        String? token = uri.queryParameters['token'];
+        if ((token == null || token.trim().isEmpty) && kIsWeb) {
+          token = _extractTokenFromWebFragment();
+        }
         page = OfficerActivationScreen(
           service: _officerApplicationService,
           token: token,
-          tokenState: SecurityTokenState.unavailable,
+          tokenState: (token != null && token.trim().isNotEmpty)
+              ? SecurityTokenState.valid
+              : SecurityTokenState.unavailable,
         );
       case AppRoutes.forgotPassword:
         page = ForgotPasswordScreen(authRepository: _authRepository);

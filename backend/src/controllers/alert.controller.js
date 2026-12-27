@@ -9,6 +9,7 @@ export class AlertController {
     const data = await this.service.listAlerts({
       ...req.query,
       viewerRole: req.auth?.role ?? null,
+      viewerUserId: req.auth?.userId ?? null,
     });
     return sendSuccess(res, {
       statusCode: 200,

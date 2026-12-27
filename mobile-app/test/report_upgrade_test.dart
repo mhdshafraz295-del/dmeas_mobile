@@ -99,6 +99,7 @@ class _StubReportIncidentService implements IncidentService {
     required int incidentId,
     required String status,
     String? reviewNotes,
+    bool? broadcastAlert,
   }) async => const ServiceResult<IncidentReport>.unavailable('n/a');
 
   @override

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:dmeas_mobile/app/routes.dart';
+import 'package:dmeas_mobile/core/services/location_helper.dart';
 import 'package:dmeas_mobile/core/theme/app_colors.dart';
 import 'package:dmeas_mobile/core/theme/app_spacing.dart';
 import 'package:dmeas_mobile/core/utils/service_result.dart';
@@ -10,6 +12,7 @@ import 'package:dmeas_mobile/features/auth/repositories/auth_repository.dart';
 import 'package:dmeas_mobile/features/incidents/models/incident.dart';
 import 'package:dmeas_mobile/features/incidents/services/http_incident_service.dart';
 import 'package:dmeas_mobile/features/officer/screens/create_alert_screen.dart';
+import 'package:dmeas_mobile/features/officer/screens/incident_map_screen.dart';
 
 /// Officer Command Screen for authenticated Emergency Officers.
 ///
@@ -662,6 +665,86 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
                                   color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
+                              if (report.latitude != null &&
+                                  report.longitude != null) ...<Widget>[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: AppSpacing.xs,
+                                  runSpacing: AppSpacing.xs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: <Widget>[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            colorScheme.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        border: Border.all(color: borderColor),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          const Icon(
+                                            Icons.my_location_rounded,
+                                            size: 12,
+                                            color: Color(0xFF0284C7),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            LocationHelper.formatCoordinates(
+                                              report.latitude!,
+                                              report.longitude!,
+                                            ),
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: colorScheme.onSurface,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontFeatures:
+                                                      const <FontFeature>[
+                                                        FontFeature.tabularFigures(),
+                                                      ],
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (BuildContext _) =>
+                                                IncidentMapScreen(
+                                                  report: report,
+                                                ),
+                                          ),
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.map_outlined,
+                                        size: 14,
+                                      ),
+                                      label: const Text('View on Map'),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 30),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        textStyle: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               if (report.reporterName != null) ...<Widget>[
                                 const SizedBox(height: AppSpacing.xs),
                                 Text(
@@ -1021,6 +1104,7 @@ class _OfficerIncidentReviewSheetState
     extends State<_OfficerIncidentReviewSheet> {
   final TextEditingController _notesController = TextEditingController();
   bool _isSaving = false;
+  bool _broadcastAlert = true;
   String? _error;
 
   @override
@@ -1062,6 +1146,7 @@ class _OfficerIncidentReviewSheetState
           incidentId: widget.report.id,
           status: status,
           reviewNotes: _notesController.text.trim(),
+          broadcastAlert: status == 'verified' ? _broadcastAlert : null,
         );
 
     if (!mounted) return;
@@ -1109,13 +1194,99 @@ class _OfficerIncidentReviewSheetState
               ),
               const SizedBox(height: AppSpacing.md),
               Text(widget.report.description, style: theme.textTheme.bodyMedium),
+              if (widget.report.latitude != null &&
+                  widget.report.longitude != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: <Widget>[
+                    const Icon(
+                      Icons.my_location_rounded,
+                      size: 15,
+                      color: Color(0xFF0284C7),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'GPS: ${LocationHelper.formatCoordinates(widget.report.latitude!, widget.report.longitude!)}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (BuildContext _) =>
+                                IncidentMapScreen(report: widget.report),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.map_outlined, size: 15),
+                      label: const Text('View on Map'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (widget.report.reporterName != null) ...<Widget>[
                 const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Reporter: ${widget.report.reporterName!}${widget.report.reporterPhone != null ? ' (${widget.report.reporterPhone!})' : ''}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Reporter: ${widget.report.reporterName!}${widget.report.reporterPhone != null ? ' (${widget.report.reporterPhone!})' : ''}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (widget.report.reporterPhone != null &&
+                        widget.report.reporterPhone!.trim().isNotEmpty) ...<Widget>[
+                      const SizedBox(width: AppSpacing.xs),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final String phone =
+                              widget.report.reporterPhone!.trim();
+                          final Uri telUri = Uri(scheme: 'tel', path: phone);
+                          try {
+                            final bool ok = await launchUrl(telUri);
+                            if (!ok && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Call $phone')),
+                              );
+                            }
+                          } catch (_) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Call $phone')),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.call_rounded, size: 15),
+                        label: const Text('Call'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ],
               if (_error != null) ...<Widget>[
@@ -1136,6 +1307,26 @@ class _OfficerIncidentReviewSheetState
                     hintText: 'Add verification or dispatch notes...',
                   ),
                 ),
+                if (widget.report.status == 'pending') ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  CheckboxListTile(
+                    value: _broadcastAlert,
+                    onChanged: _isSaving
+                        ? null
+                        : (bool? next) {
+                            setState(() => _broadcastAlert = next ?? true);
+                          },
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    dense: true,
+                    title: Text(
+                      'Broadcast Alert to ${widget.report.district} Civilians',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   spacing: AppSpacing.xs,

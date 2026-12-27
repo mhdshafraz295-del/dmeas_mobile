@@ -6,6 +6,8 @@ abstract final class AppRoutes {
   static const String civilianRegistration = '/register';
   static const String emailVerification = '/verify-email';
   static const String officerApplication = '/officer-application';
+  static const String officerApplicationVerifyEmail =
+      '/officer-application/verify-email';
   static const String officerApplicationStatus = '/officer-application/status';
   static const String officerActivation = '/officer-activation';
   static const String forgotPassword = '/forgot-password';

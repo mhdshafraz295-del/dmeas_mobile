@@ -26,6 +26,13 @@ export const ALERT_STATUSES = Object.freeze([
 
 const districtSet = new Set(SRI_LANKA_DISTRICTS);
 
+const optionalAlertCoord = (min, max) =>
+  z.preprocess((val) => {
+    if (val === undefined || val === null || val === '') return undefined;
+    const num = Number(val);
+    return Number.isNaN(num) ? val : num;
+  }, z.number().min(min).max(max).optional());
+
 export const listAlertsQuerySchema = z
   .object({
     status: z.enum(ALERT_STATUSES).optional(),
@@ -38,6 +45,8 @@ export const listAlertsQuerySchema = z
         message: 'Select a valid Sri Lankan district.',
       })
       .optional(),
+    lat: optionalAlertCoord(-90, 90),
+    lng: optionalAlertCoord(-180, 180),
     search: z.string().trim().max(120).optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(15),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Backend-driven statuses for Officer Applications (aligned with future
 /// `officer_applications` MySQL table).
 enum OfficerApplicationStatus {
@@ -8,18 +10,19 @@ enum OfficerApplicationStatus {
   correctionRequired,
 }
 
-/// Locally validated employment proof document metadata (Phase 1 frontend only;
-/// no upload is performed in this phase).
+/// Locally validated employment proof document metadata and optional file bytes.
 class SelectedEmploymentDocument {
   const SelectedEmploymentDocument({
     required this.fileName,
     required this.sizeBytes,
     required this.extension,
+    this.bytes,
   });
 
   final String fileName;
   final int sizeBytes;
   final String extension;
+  final Uint8List? bytes;
 
   String get formattedSize {
     if (sizeBytes < 1024) {
@@ -32,6 +35,29 @@ class SelectedEmploymentDocument {
     final double mb = kb / 1024;
     return '${mb.toStringAsFixed(2)} MB';
   }
+}
+
+/// Verified applicant session returned by `POST /api/officer-applications/verify-email`.
+class VerifiedOfficerApplicantSession {
+  const VerifiedOfficerApplicantSession({
+    required this.applicationId,
+    required this.applicantToken,
+    required this.fullName,
+    required this.email,
+    required this.phone,
+    required this.officerId,
+    required this.department,
+    required this.district,
+  });
+
+  final int applicationId;
+  final String applicantToken;
+  final String fullName;
+  final String email;
+  final String phone;
+  final String officerId;
+  final String department;
+  final String district;
 }
 
 /// Draft payload for `POST /api/officer-applications`.

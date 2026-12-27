@@ -62,6 +62,7 @@ export class IncidentController {
       reviewNotes: req.body.review_notes ?? null,
       roadBlocked: req.body.road_blocked,
       suggestedRouteNote: req.body.suggested_route_note,
+      broadcastAlert: req.body.broadcast_alert,
       actorUserId: req.auth.userId,
       actorRole: req.auth.role,
       ipAddress: req.ip || req.socket?.remoteAddress || null,

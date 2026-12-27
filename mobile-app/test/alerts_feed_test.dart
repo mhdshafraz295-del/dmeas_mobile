@@ -38,6 +38,8 @@ class _StubAlertService implements AlertService {
     String? status,
     String? severity,
     String? district,
+    double? lat,
+    double? lng,
     String? search,
     int page = 1,
     int limit = 25,

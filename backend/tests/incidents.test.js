@@ -37,7 +37,9 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
     dbPool = createDatabasePool(env);
 
     // Clean test tables safely
+    await dbPool.execute('DELETE FROM emergency_alerts');
     await dbPool.execute('DELETE FROM incidents');
+    await dbPool.execute('DELETE FROM officer_applications');
     await dbPool.execute('DELETE FROM auth_sessions');
     await dbPool.execute('DELETE FROM audit_logs');
     await dbPool.execute('DELETE FROM users');
@@ -62,7 +64,17 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
     await insertUser(civRole.id, 'Reporter Civ', 'reporter@test.lk');
     await insertUser(civRole.id, 'Nearby 1km Civ', 'near1km@test.lk');
     await insertUser(civRole.id, 'Nearby 3km Civ', 'near3km@test.lk');
-    await insertUser(offRole.id, 'Officer Test', 'officer@test.lk');
+    const officerUserId = await insertUser(
+      offRole.id,
+      'Officer Test',
+      'officer@test.lk'
+    );
+    await dbPool.execute(
+      `INSERT INTO officer_applications
+         (full_name, email, phone, officer_id, department, district, email_verified_at, application_status, reviewed_by, reviewed_at, approved_user_id, created_at, updated_at)
+       VALUES ('Officer Test', 'officer@test.lk', '0771234567', 'DMC-TEST-01', 'DMC', 'Colombo', UTC_TIMESTAMP(), 'approved', ?, UTC_TIMESTAMP(), ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`,
+      [officerUserId, officerUserId]
+    );
 
     app = createApp({
       env,
@@ -89,7 +101,9 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
 
   after(async () => {
     if (dbPool) {
+      await dbPool.execute('DELETE FROM emergency_alerts');
       await dbPool.execute('DELETE FROM incidents');
+      await dbPool.execute('DELETE FROM officer_applications');
       await dbPool.execute('DELETE FROM auth_sessions');
       await dbPool.execute('DELETE FROM audit_logs');
       await dbPool.execute('DELETE FROM users');
@@ -118,6 +132,7 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
       .send({
         is_sos: true,
         disaster_type: 'medical',
+        district: 'Colombo',
         latitude: 6.9271,
         longitude: 79.8612,
       });
@@ -131,6 +146,32 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
     assert.equal(sosRes.body.data.routeAlertNearbyCount, 1);
 
     const sosId = sosRes.body.data.incident.id;
+
+    // 1b. Auto 600m Nearby Help Alert visible to <= 600m civilian, hidden from 2.8km civilian
+    const near600Alerts = await request(app)
+      .get('/api/alerts?lat=6.9305&lng=79.8612')
+      .set('Authorization', `Bearer ${nearby1kmToken}`);
+    assert.equal(near600Alerts.status, 200);
+    assert.equal(
+      near600Alerts.body.data.items.some(
+        (a) =>
+          a.sourceIncidentId === sosId &&
+          a.alertScope === 'nearby_help' &&
+          a.title.startsWith('HELP NEEDED NEARBY:')
+      ),
+      true
+    );
+
+    const farAlerts = await request(app)
+      .get('/api/alerts?lat=6.9520&lng=79.8612')
+      .set('Authorization', `Bearer ${nearby3kmToken}`);
+    assert.equal(farAlerts.status, 200);
+    assert.equal(
+      farAlerts.body.data.items.some(
+        (a) => a.sourceIncidentId === sosId && a.alertScope === 'nearby_help'
+      ),
+      false
+    );
 
     // 2. Normal report with road_blocked + suggested_route_note
     const normalRes = await request(app)
@@ -199,8 +240,23 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
     const verifyRes = await request(app)
       .patch(`/api/incidents/${sosId}/status`)
       .set('Authorization', `Bearer ${officerToken}`)
-      .send({ status: 'verified' });
+      .send({ status: 'verified', broadcast_alert: true });
     assert.equal(verifyRes.status, 200);
+
+    // Verified district-wide alert should be visible to Colombo civilians
+    const verifiedAlertsRes = await request(app)
+      .get('/api/alerts?district=Colombo')
+      .set('Authorization', `Bearer ${nearby3kmToken}`);
+    assert.equal(verifiedAlertsRes.status, 200);
+    assert.equal(
+      verifiedAlertsRes.body.data.items.some(
+        (a) =>
+          a.sourceIncidentId === sosId &&
+          a.alertScope === 'district' &&
+          a.title.startsWith('URGENT:')
+      ),
+      true
+    );
 
     const resolveRes = await request(app)
       .patch(`/api/incidents/${sosId}/status`)
@@ -208,5 +264,39 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
       .send({ status: 'resolved' });
     assert.equal(resolveRes.status, 200);
     assert.equal(resolveRes.body.data.incident.liveTrackingActive, false);
+
+    // 5. Strict officer district isolation: Colombo officer cannot see or access Ampara incident
+    const amparaRes = await request(app)
+      .post('/api/incidents')
+      .set('Authorization', `Bearer ${reporterToken}`)
+      .send({
+        disaster_type: 'flood',
+        severity: 'high',
+        district: 'Ampara',
+        location_text: 'Oluvil Junction',
+        description: 'Flooding near Oluvil main road.',
+        latitude: 7.2906,
+        longitude: 81.8582,
+      });
+    assert.equal(amparaRes.status, 201);
+    const amparaId = amparaRes.body.data.incident.id;
+
+    const officerList = await request(app)
+      .get('/api/incidents?district=Ampara')
+      .set('Authorization', `Bearer ${officerToken}`);
+    assert.equal(officerList.status, 200);
+    assert.equal(
+      officerList.body.data.items.some((i) => i.id === amparaId),
+      false
+    );
+    assert.equal(
+      officerList.body.data.items.every((i) => i.district === 'Colombo'),
+      true
+    );
+
+    const forbiddenGet = await request(app)
+      .get(`/api/incidents/${amparaId}`)
+      .set('Authorization', `Bearer ${officerToken}`);
+    assert.equal(forbiddenGet.status, 403);
   });
 });

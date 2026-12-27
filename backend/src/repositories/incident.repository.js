@@ -257,7 +257,9 @@ export class IncidentRepository {
 
   async findIncidentByIdForUpdate(id, connection) {
     const [rows] = await connection.execute(
-      `SELECT id, reporter_user_id, status, live_tracking_active
+      `SELECT id, reporter_user_id, disaster_type, severity, district,
+              location_text, latitude, longitude, help_radius_km,
+              status, live_tracking_active
        FROM incidents
        WHERE id = ?
        LIMIT 1
@@ -379,6 +381,19 @@ export class IncidentRepository {
        WHERE id = ?`,
       [latitude, longitude, id]
     );
+  }
+
+  async findOfficerAssignedDistrict(userId, connection = null) {
+    const executor = connection ?? this.pool;
+    const [rows] = await executor.execute(
+      `SELECT district
+       FROM officer_applications
+       WHERE approved_user_id = ? AND application_status = 'approved'
+       ORDER BY id DESC
+       LIMIT 1`,
+      [userId]
+    );
+    return rows[0]?.district ?? null;
   }
 
   async deleteIncidentById(id, connection) {

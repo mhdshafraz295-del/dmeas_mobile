@@ -82,9 +82,41 @@ function mapIncidentRow(row, { relation = null, distanceKm = null, hideReporterP
   return mapped;
 }
 
+const ALERT_ENUM_DISASTER_TYPES = new Set([
+  'flood',
+  'landslide',
+  'cyclone',
+  'tsunami',
+  'drought',
+  'fire',
+  'other',
+]);
+
+function toAlertDisasterType(disasterType) {
+  const lower = String(disasterType || 'other').toLowerCase();
+  return ALERT_ENUM_DISASTER_TYPES.has(lower) ? lower : 'other';
+}
+
+function formatCategoryLabel(disasterType) {
+  const raw = String(disasterType || 'other').trim();
+  if (!raw) return 'Emergency';
+  return `${raw[0].toUpperCase()}${raw.slice(1).toLowerCase()}`;
+}
+
+function truncate160(text) {
+  const s = String(text || '').trim();
+  return s.length <= 160 ? s : `${s.slice(0, 157)}...`;
+}
+
 export class IncidentService {
-  constructor({ incidentRepository, auditRepository, emailService = null }) {
+  constructor({
+    incidentRepository,
+    alertRepository = null,
+    auditRepository,
+    emailService = null,
+  }) {
     this.incidentRepository = incidentRepository;
+    this.alertRepository = alertRepository;
     this.auditRepository = auditRepository;
     this.emailService = emailService;
   }
@@ -103,13 +135,33 @@ export class IncidentService {
     limit,
   }) {
     const isCivilian = actorRole === 'civilian';
+    const isOfficer = actorRole === 'officer';
+
+    let effectiveDistrict = district;
+    if (isOfficer) {
+      const assignedDistrict =
+        await this.incidentRepository.findOfficerAssignedDistrict(actorUserId);
+      if (!assignedDistrict) {
+        return {
+          items: [],
+          pagination: {
+            page,
+            limit,
+            total: 0,
+            totalPages: 0,
+          },
+        };
+      }
+      effectiveDistrict = assignedDistrict;
+    }
+
     const { rows, total } = await this.incidentRepository.listIncidents({
       reporterUserId: isCivilian ? actorUserId : null,
       status,
       severity,
       disasterType,
       targetService,
-      district,
+      district: effectiveDistrict,
       page,
       limit,
     });
@@ -193,6 +245,19 @@ export class IncidentService {
         statusCode: 403,
         code: 'FORBIDDEN',
       });
+    }
+    if (actorRole === 'officer') {
+      const assignedDistrict =
+        await this.incidentRepository.findOfficerAssignedDistrict(actorUserId);
+      if (!assignedDistrict || row.district !== assignedDistrict) {
+        throw new AppError(
+          'Officers can only access incident reports within their assigned district.',
+          {
+            statusCode: 403,
+            code: 'INCIDENT_DISTRICT_FORBIDDEN',
+          }
+        );
+      }
     }
     return mapIncidentRow(row);
   }
@@ -280,6 +345,37 @@ export class IncidentService {
           conn
         );
 
+        // Auto 600m Nearby Help Alert when real GPS coordinates are provided
+        if (this.alertRepository && latitude !== null && longitude !== null) {
+          const categoryLabel = formatCategoryLabel(disasterType);
+          const locationLabel =
+            effectiveLocation && effectiveLocation.length > 0
+              ? effectiveLocation
+              : effectiveDistrict;
+          const nearbyTargets =
+            effectiveDistrict && effectiveDistrict !== 'Unknown'
+              ? [effectiveDistrict]
+              : ['ALL'];
+          await this.alertRepository.createAlert(
+            {
+              title: truncate160(
+                `HELP NEEDED NEARBY: ${categoryLabel} · ${locationLabel}`
+              ),
+              message: `Someone within 600m needs ${categoryLabel} help near ${locationLabel}.`,
+              disasterType: toAlertDisasterType(disasterType),
+              severity: effectiveSeverity,
+              targetDistricts: nearbyTargets,
+              alertScope: 'nearby_help',
+              latitude,
+              longitude,
+              radiusKm: 0.6,
+              sourceIncidentId: incidentId,
+              createdBy: reporterUserId,
+            },
+            conn
+          );
+        }
+
         return this.incidentRepository.findIncidentById(incidentId, conn);
       }
     );
@@ -348,6 +444,7 @@ export class IncidentService {
     reviewNotes = null,
     roadBlocked,
     suggestedRouteNote,
+    broadcastAlert = true,
     actorUserId,
     actorRole,
     ipAddress,
@@ -361,6 +458,23 @@ export class IncidentService {
             statusCode: 404,
             code: 'INCIDENT_NOT_FOUND',
           });
+        }
+
+        if (actorRole === 'officer') {
+          const assignedDistrict =
+            await this.incidentRepository.findOfficerAssignedDistrict(
+              actorUserId,
+              conn
+            );
+          if (!assignedDistrict || existing.district !== assignedDistrict) {
+            throw new AppError(
+              'Officers can only review incident reports within their assigned district.',
+              {
+                statusCode: 403,
+                code: 'INCIDENT_DISTRICT_FORBIDDEN',
+              }
+            );
+          }
         }
 
         const allowed = ALLOWED_TRANSITIONS[existing.status] ?? new Set();
@@ -399,6 +513,60 @@ export class IncidentService {
           },
           conn
         );
+
+        // Auto District-Wide Verified Alert when an officer/admin verifies a report
+        if (
+          status === 'verified' &&
+          broadcastAlert !== false &&
+          this.alertRepository &&
+          existing.district &&
+          existing.district !== 'Unknown'
+        ) {
+          await this.alertRepository.resolveNearbyHelpAlertsForIncident(
+            { sourceIncidentId: id, resolvedBy: actorUserId },
+            conn
+          );
+
+          const categoryLabel = formatCategoryLabel(existing.disaster_type);
+          const locationLabel =
+            existing.location_text && existing.location_text.trim().length > 0
+              ? existing.location_text.trim()
+              : existing.district;
+          const radiusKm = toNullableNumber(existing.help_radius_km) ?? 1.0;
+          const radiusLabel = Number.isInteger(radiusKm)
+            ? radiusKm.toFixed(0)
+            : radiusKm.toFixed(1);
+
+          const alertId = await this.alertRepository.createAlert(
+            {
+              title: truncate160(
+                `URGENT: ${categoryLabel} Alert · ${locationLabel}`
+              ),
+              message: `Verified incident near ${locationLabel}. Stay clear of the ${radiusLabel} km danger zone.`,
+              disasterType: toAlertDisasterType(existing.disaster_type),
+              severity: existing.severity,
+              targetDistricts: [existing.district],
+              alertScope: 'district',
+              latitude: toNullableNumber(existing.latitude),
+              longitude: toNullableNumber(existing.longitude),
+              radiusKm,
+              sourceIncidentId: Number(id),
+              createdBy: actorUserId,
+            },
+            conn
+          );
+
+          await this.auditRepository.record(
+            {
+              actorUserId,
+              action: `${actorRole}.alert.broadcasted_from_incident`,
+              resourceType: 'emergency_alert',
+              resourceId: `${alertId}|incident:${id}|district:${existing.district}`,
+              ipAddress,
+            },
+            conn
+          );
+        }
 
         return this.incidentRepository.findIncidentById(id, conn);
       }

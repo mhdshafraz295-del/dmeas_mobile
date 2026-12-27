@@ -48,6 +48,8 @@ class _OfficerStubAlertService implements AlertService {
     String? status,
     String? severity,
     String? district,
+    double? lat,
+    double? lng,
     String? search,
     int page = 1,
     int limit = 25,
@@ -137,6 +139,7 @@ class _OfficerStubIncidentService implements IncidentService {
     required int incidentId,
     required String status,
     String? reviewNotes,
+    bool? broadcastAlert,
   }) async {
     lastUpdatedId = incidentId;
     lastUpdatedStatus = status;

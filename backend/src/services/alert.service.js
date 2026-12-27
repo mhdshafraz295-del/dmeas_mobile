@@ -18,6 +18,12 @@ function toIso(value) {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
+function toNullableNum(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isNaN(num) ? null : num;
+}
+
 function mapAlertRow(row, { sanitizeForCivilian = false } = {}) {
   const base = {
     id: Number(row.id),
@@ -31,6 +37,15 @@ function mapAlertRow(row, { sanitizeForCivilian = false } = {}) {
     severity: row.severity,
     targetDistricts: parseTargetDistricts(row.target_districts),
     status: row.status,
+    alertScope: row.alert_scope ?? 'district',
+    latitude: toNullableNum(row.latitude),
+    longitude: toNullableNum(row.longitude),
+    radiusKm: toNullableNum(row.radius_km),
+    sourceIncidentId:
+      row.source_incident_id !== null && row.source_incident_id !== undefined
+        ? Number(row.source_incident_id)
+        : null,
+    distanceKm: toNullableNum(row.distance_km),
     createdByName: row.created_by_name ?? null,
     createdAt: toIso(row.created_at),
     resolvedAt: toIso(row.resolved_at),
@@ -65,10 +80,13 @@ export class AlertService {
     severity,
     disaster_type: disasterType,
     district,
+    lat = null,
+    lng = null,
     search,
     page,
     limit,
     viewerRole = null,
+    viewerUserId = null,
   }) {
     const isCivilian = viewerRole === 'civilian';
     if (isCivilian && status === 'cancelled') {
@@ -85,6 +103,10 @@ export class AlertService {
       severity,
       disasterType,
       district,
+      lat,
+      lng,
+      viewerRole,
+      viewerUserId,
       search,
       page,
       limit,

@@ -24,6 +24,7 @@ export class EmailService {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure: Boolean(env.SMTP_SECURE),
+      family: 4,
       auth: {
         user: env.SMTP_USER,
         pass: env.SMTP_PASS,

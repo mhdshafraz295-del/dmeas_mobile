@@ -150,6 +150,7 @@ export const updateIncidentStatusBodySchema = z
       .union([z.string().trim().max(500), z.null()])
       .optional()
       .transform((v) => (v && v.length > 0 ? v : null)),
+    broadcast_alert: coercedBoolean.optional(),
   })
   .strict();
 
