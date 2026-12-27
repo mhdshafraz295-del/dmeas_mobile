@@ -31,6 +31,8 @@ class EmergencyAlert {
     this.radiusKm,
     this.sourceIncidentId,
     this.distanceKm,
+    this.safeCount = 0,
+    this.markedSafeByMe = false,
   });
 
   final int id;
@@ -53,9 +55,38 @@ class EmergencyAlert {
   final double? radiusKm;
   final int? sourceIncidentId;
   final double? distanceKm;
+  final int safeCount;
+  final bool markedSafeByMe;
 
   bool get isNearbyHelp => alertScope == 'nearby_help';
   bool get hasCoordinates => latitude != null && longitude != null;
+
+  EmergencyAlert copyWith({int? safeCount, bool? markedSafeByMe}) {
+    return EmergencyAlert(
+      id: id,
+      title: title,
+      message: message,
+      titleSi: titleSi,
+      messageSi: messageSi,
+      titleTa: titleTa,
+      messageTa: messageTa,
+      disasterType: disasterType,
+      severity: severity,
+      targetDistricts: targetDistricts,
+      status: status,
+      createdAt: createdAt,
+      resolvedAt: resolvedAt,
+      createdByName: createdByName,
+      alertScope: alertScope,
+      latitude: latitude,
+      longitude: longitude,
+      radiusKm: radiusKm,
+      sourceIncidentId: sourceIncidentId,
+      distanceKm: distanceKm,
+      safeCount: safeCount ?? this.safeCount,
+      markedSafeByMe: markedSafeByMe ?? this.markedSafeByMe,
+    );
+  }
 
   /// Returns the title in [language], falling back to English if unavailable.
   String localizedTitle(AlertLanguage language) {
@@ -151,6 +182,11 @@ class EmergencyAlert {
         json['sourceIncidentId'] ?? json['source_incident_id'],
       ),
       distanceKm: _nullableDouble(json['distanceKm'] ?? json['distance_km']),
+      safeCount: _nullableInt(json['safeCount'] ?? json['safe_count']) ?? 0,
+      markedSafeByMe:
+          json['markedSafeByMe'] == true ||
+          json['marked_safe_by_me'] == true ||
+          json['marked_safe_by_me'] == 1,
     );
   }
 

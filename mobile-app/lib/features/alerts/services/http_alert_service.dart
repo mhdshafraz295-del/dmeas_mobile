@@ -9,6 +9,17 @@ import 'package:dmeas_mobile/features/auth/models/auth_models.dart';
 import 'package:dmeas_mobile/features/auth/repositories/auth_repository.dart';
 import 'package:dmeas_mobile/features/auth/services/http_auth_service.dart';
 
+/// Result returned by `POST /api/alerts/:id/safe`.
+class AlertSafeCheckInResult {
+  const AlertSafeCheckInResult({
+    required this.safeCount,
+    required this.markedSafeByMe,
+  });
+
+  final int safeCount;
+  final bool markedSafeByMe;
+}
+
 /// Service interface for fetching live emergency alerts.
 abstract class AlertService {
   Future<ServiceResult<AlertListResponse>> fetchAlerts({
@@ -25,6 +36,8 @@ abstract class AlertService {
   Future<ServiceResult<EmergencyAlert>> createAlert(CreateAlertRequest request);
 
   Future<ServiceResult<EmergencyAlert>> resolveAlert(int alertId);
+
+  Future<ServiceResult<AlertSafeCheckInResult>> markAlertSafe(int alertId);
 
   Future<ServiceResult<void>> deleteAlert(int alertId);
 }
@@ -312,6 +325,68 @@ class HttpAlertService implements AlertService {
     } catch (_) {
       return const ServiceResult<EmergencyAlert>.failure(
         'Unable to resolve alert right now.',
+      );
+    }
+  }
+
+  @override
+  Future<ServiceResult<AlertSafeCheckInResult>> markAlertSafe(
+    int alertId,
+  ) async {
+    final AuthSession? session = await authRepository.checkCurrentSession();
+    if (session == null || session.accessToken.isEmpty) {
+      return const ServiceResult<AlertSafeCheckInResult>.failure(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+
+    final Uri uri = Uri.parse('$_baseUrl/api/alerts/$alertId/safe');
+    try {
+      final http.Response response = await _client
+          .post(
+            uri,
+            headers: <String, String>{
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${session.accessToken}',
+            },
+          )
+          .timeout(timeout);
+
+      final Map<String, Object?>? body = _tryDecodeJson(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final Map<String, Object?>? data =
+            body?['data'] is Map<String, Object?>
+            ? body!['data'] as Map<String, Object?>
+            : null;
+        return ServiceResult<AlertSafeCheckInResult>.success(
+          message: _readString(body?['message']) ?? 'Marked as safe.',
+          data: AlertSafeCheckInResult(
+            safeCount: _readInt(data?['safeCount']) ?? 1,
+            markedSafeByMe: data?['markedSafeByMe'] != false,
+          ),
+        );
+      }
+
+      return _mapWriteError<AlertSafeCheckInResult>(
+        response.statusCode,
+        body,
+        fallback: 'Unable to record safe check-in.',
+      );
+    } on TimeoutException {
+      return const ServiceResult<AlertSafeCheckInResult>.unavailable(
+        'Connection timed out. Try again.',
+      );
+    } on SocketException {
+      return const ServiceResult<AlertSafeCheckInResult>.unavailable(
+        'Cannot reach the DMEAS server. Check your connection.',
+      );
+    } on http.ClientException {
+      return const ServiceResult<AlertSafeCheckInResult>.unavailable(
+        'Cannot reach the DMEAS server. Check your connection.',
+      );
+    } catch (_) {
+      return const ServiceResult<AlertSafeCheckInResult>.failure(
+        'Unable to record safe check-in right now.',
       );
     }
   }

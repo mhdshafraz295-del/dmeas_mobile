@@ -75,6 +75,7 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
   Timer? _proximityPollTimer;
   final Set<int> _seenAlertIds = <int>{};
   final Set<int> _dismissedBannerIds = <int>{};
+  final Set<int> _markingSafeIds = <int>{};
   bool _hasLoadedAlertsOnce = false;
   ResolvedLocation? _lastKnownLocation;
 
@@ -233,6 +234,41 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
       await HapticFeedback.heavyImpact();
     } catch (_) {
       // Fail gracefully on Flutter Web / unsupported platforms.
+    }
+  }
+
+  void _applyUpdatedAlert(EmergencyAlert updated) {
+    if (!mounted) return;
+    setState(() {
+      _alerts = _alerts
+          .map((EmergencyAlert a) => a.id == updated.id ? updated : a)
+          .toList();
+    });
+  }
+
+  Future<void> _handleMarkSafe(EmergencyAlert alert) async {
+    if (alert.markedSafeByMe || _markingSafeIds.contains(alert.id)) return;
+    setState(() => _markingSafeIds.add(alert.id));
+
+    final ServiceResult<AlertSafeCheckInResult> res = await widget.alertService
+        .markAlertSafe(alert.id);
+    if (!mounted) return;
+
+    setState(() => _markingSafeIds.remove(alert.id));
+    if (res.isSuccess && res.data != null) {
+      _applyUpdatedAlert(
+        alert.copyWith(
+          safeCount: res.data!.safeCount,
+          markedSafeByMe: res.data!.markedSafeByMe,
+        ),
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You have been marked safe.')),
+      );
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(res.message)));
     }
   }
 
@@ -491,16 +527,24 @@ class _AlertsFeedScreenState extends State<AlertsFeedScreen> {
             if (_featuredBannerAlert != null)
               _LiveEmergencyBanner(
                 alert: _featuredBannerAlert!,
+                isMarkingSafe: _markingSafeIds.contains(
+                  _featuredBannerAlert!.id,
+                ),
                 onDismiss: () {
                   setState(
                     () => _dismissedBannerIds.add(_featuredBannerAlert!.id),
                   );
                 },
+                onMarkSafe: () => _handleMarkSafe(_featuredBannerAlert!),
                 onOpenMap: () {
+                  final EmergencyAlert target = _featuredBannerAlert!;
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (BuildContext _) =>
-                          CivilianAlertMapScreen(alert: _featuredBannerAlert!),
+                      builder: (BuildContext _) => CivilianAlertMapScreen(
+                        alert: target,
+                        alertService: widget.alertService,
+                        onAlertUpdated: _applyUpdatedAlert,
+                      ),
                     ),
                   );
                 },
@@ -2070,12 +2114,16 @@ class _ProximityIncidentCard extends StatelessWidget {
 class _LiveEmergencyBanner extends StatelessWidget {
   const _LiveEmergencyBanner({
     required this.alert,
+    required this.isMarkingSafe,
     required this.onDismiss,
+    required this.onMarkSafe,
     required this.onOpenMap,
   });
 
   final EmergencyAlert alert;
+  final bool isMarkingSafe;
   final VoidCallback onDismiss;
+  final VoidCallback onMarkSafe;
   final VoidCallback onOpenMap;
 
   @override
@@ -2150,26 +2198,90 @@ class _LiveEmergencyBanner extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: onOpenMap,
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(0, 34),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              FilledButton.icon(
+                onPressed: onOpenMap,
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  visualDensity: VisualDensity.compact,
                 ),
-                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isNearby
+                      ? Icons.location_on_outlined
+                      : Icons.alt_route_rounded,
+                  size: 15,
+                ),
+                label: Text(isNearby ? 'View Location' : 'View Safe Route'),
               ),
-              icon: Icon(
-                isNearby ? Icons.location_on_outlined : Icons.alt_route_rounded,
-                size: 15,
-              ),
-              label: Text(isNearby ? 'View Location' : 'View Safe Route'),
-            ),
+              if (alert.markedSafeByMe)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF059669).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: const Color(0xFF059669).withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 14,
+                        color: Color(0xFF059669),
+                      ),
+                      SizedBox(width: 5),
+                      Text(
+                        'Marked Safe ✓',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF059669),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: isMarkingSafe ? null : onMarkSafe,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    side: const BorderSide(color: Color(0xFF059669)),
+                    foregroundColor: const Color(0xFF059669),
+                  ),
+                  icon: isMarkingSafe
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF059669),
+                          ),
+                        )
+                      : const Icon(Icons.check_circle_outline_rounded, size: 15),
+                  label: const Text("I'm Safe"),
+                ),
+            ],
           ),
         ],
       ),

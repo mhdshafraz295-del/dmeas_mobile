@@ -120,7 +120,9 @@ export class AlertRepository {
     const distanceSelect = hasCoords
       ? `CASE WHEN a.latitude IS NOT NULL AND a.longitude IS NOT NULL THEN ${HAVERSINE_ALERTS_KM} ELSE NULL END AS distance_km`
       : 'NULL AS distance_km';
-    const selectParams = hasCoords ? [lat, lng, lat] : [];
+    const selectParams = hasCoords
+      ? [lat, lng, lat, viewerUserId ?? 0]
+      : [viewerUserId ?? 0];
 
     const [rows] = await this.pool.execute(
       `SELECT a.id,
@@ -140,6 +142,8 @@ export class AlertRepository {
               a.radius_km,
               a.source_incident_id,
               ${distanceSelect},
+              (SELECT COUNT(*) FROM alert_safe_checkins s WHERE s.alert_id = a.id) AS safe_count,
+              EXISTS(SELECT 1 FROM alert_safe_checkins s WHERE s.alert_id = a.id AND s.user_id = ?) AS marked_safe_by_me,
               a.created_by,
               u_created.full_name AS created_by_name,
               u_created.email AS created_by_email,
@@ -168,7 +172,7 @@ export class AlertRepository {
     };
   }
 
-  async findAlertById(id, connection = null) {
+  async findAlertById(id, connection = null, viewerUserId = null) {
     const executor = connection ?? this.pool;
     const [rows] = await executor.execute(
       `SELECT a.id,
@@ -187,6 +191,8 @@ export class AlertRepository {
               a.longitude,
               a.radius_km,
               a.source_incident_id,
+              (SELECT COUNT(*) FROM alert_safe_checkins s WHERE s.alert_id = a.id) AS safe_count,
+              EXISTS(SELECT 1 FROM alert_safe_checkins s WHERE s.alert_id = a.id AND s.user_id = ?) AS marked_safe_by_me,
               a.created_by,
               u_created.full_name AS created_by_name,
               u_created.email AS created_by_email,
@@ -200,7 +206,7 @@ export class AlertRepository {
        LEFT JOIN users u_resolved ON u_resolved.id = a.resolved_by
        WHERE a.id = ?
        LIMIT 1`,
-      [id]
+      [viewerUserId ?? 0, id]
     );
     return rows[0] ?? null;
   }
@@ -308,6 +314,24 @@ export class AlertRepository {
       [id]
     );
     return Number(result.affectedRows || 0);
+  }
+
+  async markAlertSafe({ alertId, userId }, connection) {
+    const [insertRes] = await connection.execute(
+      `INSERT IGNORE INTO alert_safe_checkins (alert_id, user_id, checked_in_at)
+       VALUES (?, ?, UTC_TIMESTAMP())`,
+      [alertId, userId]
+    );
+    const [countRows] = await connection.execute(
+      `SELECT COUNT(*) AS safe_count
+       FROM alert_safe_checkins
+       WHERE alert_id = ?`,
+      [alertId]
+    );
+    return {
+      inserted: Number(insertRes.affectedRows || 0) > 0,
+      safeCount: Number(countRows[0]?.safe_count ?? 0),
+    };
   }
 
   async #usersTableHasDistrictColumn() {

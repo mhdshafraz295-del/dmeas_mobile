@@ -50,6 +50,16 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
   String? _incidentsError;
   StatusBannerTone _incidentsErrorTone = StatusBannerTone.error;
   List<IncidentReport> _incidents = <IncidentReport>[];
+  String? _incidentStatusFilter;
+
+  static const List<(String?, String)> _incidentFilterOptions =
+      <(String?, String)>[
+        (null, 'All'),
+        ('pending', 'Pending'),
+        ('verified', 'Verified'),
+        ('dispatched', 'Dispatched'),
+        ('resolved', 'Resolved'),
+      ];
 
   @override
   void initState() {
@@ -563,92 +573,167 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
       );
     }
 
-    if (_incidents.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _loadIncidents,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          children: <Widget>[
-            const SizedBox(height: 64),
-            Icon(
-              Icons.assignment_turned_in_outlined,
-              size: 44,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'No civilian reports yet',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              'Pull down to refresh.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    final List<IncidentReport> visibleIncidents = _incidentStatusFilter == null
+        ? _incidents
+        : _incidents
+            .where(
+              (IncidentReport r) =>
+                  r.status.toLowerCase() == _incidentStatusFilter,
+            )
+            .toList();
 
-    return RefreshIndicator(
-      onRefresh: _loadIncidents,
-      color: colorScheme.primary,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        itemCount: _incidents.length,
-        separatorBuilder: (BuildContext _, int _) =>
-            const SizedBox(height: AppSpacing.sm),
-        itemBuilder: (BuildContext context, int index) {
-          final IncidentReport report = _incidents[index];
-          final Color sevColor = _severityColor(report.severity);
-          return Material(
+    return Column(
+      children: <Widget>[
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.xs,
+          ),
+          decoration: BoxDecoration(
             color: colorScheme.surface,
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => _openIncidentReviewSheet(report),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor),
-                ),
-                child: IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+            border: Border(bottom: BorderSide(color: borderColor)),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: <Widget>[
+                for (final (String? statusKey, String label)
+                    in _incidentFilterOptions) ...<Widget>[
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _incidentStatusFilter == statusKey,
+                    onSelected: (_) {
+                      setState(() => _incidentStatusFilter = statusKey);
+                    },
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: visibleIncidents.isEmpty
+              ? RefreshIndicator(
+                  onRefresh: _loadIncidents,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.xl),
                     children: <Widget>[
-                      Container(width: 4, color: sevColor),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Row(
+                      const SizedBox(height: 64),
+                      Icon(
+                        Icons.assignment_turned_in_outlined,
+                        size: 44,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        _incidentStatusFilter == null
+                            ? 'No civilian reports yet'
+                            : 'No ${_capitalize(_incidentStatusFilter!)} reports',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        'Pull down to refresh.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadIncidents,
+                  color: colorScheme.primary,
+                  child: ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    itemCount: visibleIncidents.length,
+                    separatorBuilder: (BuildContext _, int _) =>
+                        const SizedBox(height: AppSpacing.sm),
+                    itemBuilder: (BuildContext context, int index) {
+                      final IncidentReport report = visibleIncidents[index];
+                      final Color sevColor = _severityColor(report.severity);
+                      final Color statusColor = _incidentStatusColor(
+                        report.status,
+                      );
+                      return Material(
+                        color: colorScheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _openIncidentReviewSheet(report),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: borderColor),
+                            ),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
-                                  Text(
-                                    '${_capitalize(report.disasterType)} · ${report.district}',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    _capitalize(report.status),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: sevColor,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                  Container(width: 4, color: sevColor),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(
+                                        AppSpacing.md,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          Row(
+                                            children: <Widget>[
+                                              Expanded(
+                                                child: Text(
+                                                  '${_capitalize(report.disasterType)} · ${report.district}',
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: statusColor.withValues(
+                                                    alpha: 0.14,
+                                                  ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                child: Text(
+                                                  _capitalize(report.status),
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color: statusColor,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                               const SizedBox(height: 4),
                               Text(
                                 report.locationText,
@@ -754,18 +839,21 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
                                   ),
                                 ),
                               ],
-                            ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ),
-              ),
-            ),
-          );
-        },
-      ),
+        ),
+      ],
     );
   }
 }
@@ -874,6 +962,40 @@ class _OfficerAlertCard extends StatelessWidget {
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(
+                              0xFF059669,
+                            ).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.verified_user_outlined,
+                                size: 13,
+                                color: Color(0xFF059669),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Safe check-ins: ${alert.safeCount}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: const Color(0xFF059669),
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const <FontFeature>[
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Row(
@@ -1126,11 +1248,12 @@ class _OfficerIncidentReviewSheetState
         ('rejected', 'Reject'),
       ],
       'verified' => const <(String, String)>[
-        ('dispatched', 'Dispatch'),
-        ('resolved', 'Resolve'),
+        ('dispatched', 'Dispatch Team'),
         ('rejected', 'Reject'),
       ],
-      'dispatched' => const <(String, String)>[('resolved', 'Resolve')],
+      'dispatched' => const <(String, String)>[
+        ('resolved', 'Mark Resolved'),
+      ],
       _ => const <(String, String)>[],
     };
   }
@@ -1369,6 +1492,16 @@ class _OfficerIncidentReviewSheetState
       ),
     );
   }
+}
+
+Color _incidentStatusColor(String status) {
+  return switch (status.toLowerCase()) {
+    'verified' => const Color(0xFF0284C7),
+    'dispatched' => const Color(0xFF7C3AED),
+    'resolved' => const Color(0xFF059669),
+    'rejected' => const Color(0xFFDC2626),
+    _ => const Color(0xFFEA580C),
+  };
 }
 
 Color _severityColor(String severity) {

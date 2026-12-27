@@ -9,7 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:dmeas_mobile/core/services/location_helper.dart';
 import 'package:dmeas_mobile/core/theme/app_colors.dart';
 import 'package:dmeas_mobile/core/theme/app_spacing.dart';
+import 'package:dmeas_mobile/core/utils/service_result.dart';
 import 'package:dmeas_mobile/features/alerts/models/emergency_alert.dart';
+import 'package:dmeas_mobile/features/alerts/services/http_alert_service.dart';
 import 'package:dmeas_mobile/features/incidents/widgets/incident_live_map.dart';
 
 const String _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -29,9 +31,16 @@ const LatLng _sriLankaInlandCenter = LatLng(7.8731, 80.7718);
 ///   outside the danger zone, with live Start/Stop Navigation, Google Maps, and
 ///   one-tap Emergency Call.
 class CivilianAlertMapScreen extends StatefulWidget {
-  const CivilianAlertMapScreen({super.key, required this.alert});
+  const CivilianAlertMapScreen({
+    super.key,
+    required this.alert,
+    this.alertService,
+    this.onAlertUpdated,
+  });
 
   final EmergencyAlert alert;
+  final AlertService? alertService;
+  final ValueChanged<EmergencyAlert>? onAlertUpdated;
 
   @override
   State<CivilianAlertMapScreen> createState() => _CivilianAlertMapScreenState();
@@ -39,6 +48,8 @@ class CivilianAlertMapScreen extends StatefulWidget {
 
 class _CivilianAlertMapScreenState extends State<CivilianAlertMapScreen> {
   final MapController _mapController = MapController();
+  late EmergencyAlert _alert;
+  bool _isMarkingSafe = false;
 
   LatLng? _civilianPos;
   LatLng? _safeDestination;
@@ -68,7 +79,36 @@ class _CivilianAlertMapScreenState extends State<CivilianAlertMapScreen> {
   @override
   void initState() {
     super.initState();
+    _alert = widget.alert;
     _initLocation();
+  }
+
+  Future<void> _handleMarkSafe() async {
+    final AlertService? svc = widget.alertService;
+    if (svc == null || _alert.markedSafeByMe || _isMarkingSafe) return;
+    setState(() => _isMarkingSafe = true);
+
+    final ServiceResult<AlertSafeCheckInResult> res = await svc.markAlertSafe(
+      _alert.id,
+    );
+    if (!mounted) return;
+    setState(() => _isMarkingSafe = false);
+
+    if (res.isSuccess && res.data != null) {
+      final EmergencyAlert updated = _alert.copyWith(
+        safeCount: res.data!.safeCount,
+        markedSafeByMe: res.data!.markedSafeByMe,
+      );
+      setState(() => _alert = updated);
+      widget.onAlertUpdated?.call(updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You have been marked safe.')),
+      );
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(res.message)));
+    }
   }
 
   @override
@@ -797,18 +837,88 @@ class _CivilianAlertMapScreenState extends State<CivilianAlertMapScreen> {
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _callEmergencyHotline,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 38),
-                          side: const BorderSide(color: Color(0xFFDC2626)),
-                          foregroundColor: const Color(0xFFDC2626),
+                    Row(
+                      children: <Widget>[
+                        if (widget.alertService != null) ...<Widget>[
+                          Expanded(
+                            child: _alert.markedSafeByMe
+                                ? Container(
+                                    height: 38,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFF059669,
+                                      ).withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: const Color(
+                                          0xFF059669,
+                                        ).withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                    child: const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.check_circle_rounded,
+                                          size: 15,
+                                          color: Color(0xFF059669),
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Marked Safe ✓',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF059669),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : OutlinedButton.icon(
+                                    onPressed: _isMarkingSafe
+                                        ? null
+                                        : _handleMarkSafe,
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 38),
+                                      side: const BorderSide(
+                                        color: Color(0xFF059669),
+                                      ),
+                                      foregroundColor: const Color(0xFF059669),
+                                    ),
+                                    icon: _isMarkingSafe
+                                        ? const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Color(0xFF059669),
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.check_circle_outline_rounded,
+                                            size: 16,
+                                          ),
+                                    label: const Text("I'm Safe"),
+                                  ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                        ],
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _callEmergencyHotline,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 38),
+                              side: const BorderSide(color: Color(0xFFDC2626)),
+                              foregroundColor: const Color(0xFFDC2626),
+                            ),
+                            icon: const Icon(Icons.call_rounded, size: 16),
+                            label: const Text('Call 119'),
+                          ),
                         ),
-                        icon: const Icon(Icons.call_rounded, size: 16),
-                        label: const Text('Call Emergency (119)'),
-                      ),
+                      ],
                     ),
                   ],
                 ),

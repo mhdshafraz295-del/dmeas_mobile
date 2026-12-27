@@ -12,6 +12,7 @@ export function createAlertRouter({ alertController, authenticate }) {
   const router = Router();
   const requireAuthenticatedViewer = requireRoles('admin', 'officer', 'civilian');
   const requireAdminOrOfficer = requireRoles('admin', 'officer');
+  const requireCivilianOnly = requireRoles('civilian');
   const requireAdminOnly = requireRoles('admin');
 
   router.use(authenticate);
@@ -35,6 +36,13 @@ export function createAlertRouter({ alertController, authenticate }) {
     requireAdminOrOfficer,
     validateRequest({ body: createAlertBodySchema }),
     alertController.createAlert
+  );
+
+  router.post(
+    '/:id/safe',
+    requireCivilianOnly,
+    validateRequest({ params: alertIdParamsSchema }),
+    alertController.markAlertSafe
   );
 
   router.patch(

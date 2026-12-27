@@ -55,6 +55,14 @@ class _StubAlertService implements AlertService {
       const ServiceResult<EmergencyAlert>.unavailable('Not stubbed');
 
   @override
+  Future<ServiceResult<AlertSafeCheckInResult>> markAlertSafe(
+    int alertId,
+  ) async => const ServiceResult<AlertSafeCheckInResult>.success(
+    message: 'Marked as safe.',
+    data: AlertSafeCheckInResult(safeCount: 1, markedSafeByMe: true),
+  );
+
+  @override
   Future<ServiceResult<void>> deleteAlert(int alertId) async {
     deletedId = alertId;
     return const ServiceResult<void>.success(message: 'Alert deleted');

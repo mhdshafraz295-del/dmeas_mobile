@@ -46,6 +46,8 @@ function mapAlertRow(row, { sanitizeForCivilian = false } = {}) {
         ? Number(row.source_incident_id)
         : null,
     distanceKm: toNullableNum(row.distance_km),
+    safeCount: Number(row.safe_count ?? 0),
+    markedSafeByMe: Boolean(Number(row.marked_safe_by_me ?? 0)),
     createdByName: row.created_by_name ?? null,
     createdAt: toIso(row.created_at),
     resolvedAt: toIso(row.resolved_at),
@@ -126,8 +128,12 @@ export class AlertService {
     };
   }
 
-  async getAlertById(id, { viewerRole = null } = {}) {
-    const row = await this.alertRepository.findAlertById(id);
+  async getAlertById(id, { viewerRole = null, viewerUserId = null } = {}) {
+    const row = await this.alertRepository.findAlertById(
+      id,
+      null,
+      viewerUserId
+    );
     const isCivilian = viewerRole === 'civilian';
     if (!row || (isCivilian && row.status === 'cancelled')) {
       throw new AppError('Emergency alert not found.', {
@@ -377,6 +383,51 @@ export class AlertService {
     );
 
     return mapAlertRow(updatedRow);
+  }
+
+  async markAlertSafe({ id, actorUserId, ipAddress }) {
+    return this.alertRepository.withTransaction(async (conn) => {
+      const existing = await this.alertRepository.findAlertByIdForUpdate(
+        id,
+        conn
+      );
+      if (!existing || existing.status === 'cancelled') {
+        throw new AppError('Emergency alert not found.', {
+          statusCode: 404,
+          code: 'ALERT_NOT_FOUND',
+        });
+      }
+      if (existing.status !== 'active') {
+        throw new AppError('This emergency alert is no longer active.', {
+          statusCode: 409,
+          code: 'ALERT_NOT_ACTIVE',
+        });
+      }
+
+      const { inserted, safeCount } = await this.alertRepository.markAlertSafe(
+        { alertId: id, userId: actorUserId },
+        conn
+      );
+
+      if (inserted) {
+        await this.auditRepository.record(
+          {
+            actorUserId,
+            action: 'civilian.alert.marked_safe',
+            resourceType: 'emergency_alert',
+            resourceId: id,
+            ipAddress,
+          },
+          conn
+        );
+      }
+
+      return {
+        alertId: Number(id),
+        safeCount,
+        markedSafeByMe: true,
+      };
+    });
   }
 
   async deleteAlert({ id, actorUserId, actorRole, ipAddress }) {

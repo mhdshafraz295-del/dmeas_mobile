@@ -21,6 +21,7 @@ export class AlertController {
   getAlertById = async (req, res) => {
     const alert = await this.service.getAlertById(req.params.id, {
       viewerRole: req.auth?.role ?? null,
+      viewerUserId: req.auth?.userId ?? null,
     });
     return sendSuccess(res, {
       statusCode: 200,
@@ -71,6 +72,20 @@ export class AlertController {
       statusCode: 200,
       message: `Emergency alert marked as ${alert.status}.`,
       data: { alert },
+    });
+  };
+
+  markAlertSafe = async (req, res) => {
+    const result = await this.service.markAlertSafe({
+      id: req.params.id,
+      actorUserId: req.auth.userId,
+      ipAddress: req.ip || req.socket?.remoteAddress || null,
+    });
+
+    return sendSuccess(res, {
+      statusCode: 200,
+      message: 'Marked as safe.',
+      data: result,
     });
   };
 

@@ -1910,56 +1910,154 @@ class _StatusTimeline extends StatelessWidget {
     'resolved',
   ];
 
+  Color _stepAccent(String s) {
+    return switch (s) {
+      'verified' => const Color(0xFF0284C7),
+      'dispatched' => const Color(0xFF7C3AED),
+      'resolved' => const Color(0xFF059669),
+      _ => const Color(0xFFEA580C),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colorScheme = theme.colorScheme;
     if (status == 'rejected') {
-      return Text(
-        'Status: Rejected',
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: AppColors.errorLight,
-          fontWeight: FontWeight.w600,
-        ),
+      return Row(
+        children: <Widget>[
+          const Icon(
+            Icons.cancel_outlined,
+            size: 14,
+            color: AppColors.errorLight,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Status: Rejected',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: AppColors.errorLight,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
       );
     }
+
     final int activeIndex = _steps.indexOf(status).clamp(0, _steps.length - 1);
-    return Row(
+    final Color activeColor = _stepAccent(status);
+    final Color inactiveColor = colorScheme.outlineVariant;
+
+    return Column(
       children: <Widget>[
-        for (int i = 0; i < _steps.length; i++) ...<Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: i <= activeIndex
-                        ? colorScheme.primary
-                        : colorScheme.outline,
-                    borderRadius: BorderRadius.circular(99),
+        Row(
+          children: <Widget>[
+            for (int i = 0; i < _steps.length; i++) ...<Widget>[
+              _StepNode(
+                isCompleted: i < activeIndex || status == 'resolved',
+                isCurrent: i == activeIndex && status != 'resolved',
+                activeColor: activeColor,
+                inactiveColor: inactiveColor,
+              ),
+              if (i < _steps.length - 1)
+                Expanded(
+                  child: Container(
+                    height: 2.5,
+                    color: i < activeIndex ? activeColor : inactiveColor,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
+            ],
+          ],
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: <Widget>[
+            for (int i = 0; i < _steps.length; i++)
+              Expanded(
+                child: Text(
                   _cap(_steps[i]),
+                  textAlign: i == 0
+                      ? TextAlign.start
+                      : i == _steps.length - 1
+                      ? TextAlign.end
+                      : TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 10,
                     fontWeight: i == activeIndex
                         ? FontWeight.w700
                         : FontWeight.w500,
-                    color: i <= activeIndex
+                    color: i == activeIndex
+                        ? activeColor
+                        : i < activeIndex
                         ? colorScheme.onSurface
                         : colorScheme.onSurfaceVariant,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
-              ],
-            ),
-          ),
-          if (i < _steps.length - 1) const SizedBox(width: 4),
-        ],
+              ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _StepNode extends StatelessWidget {
+  const _StepNode({
+    required this.isCompleted,
+    required this.isCurrent,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final bool isCompleted;
+  final bool isCurrent;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isCompleted) {
+      return Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(
+          color: activeColor,
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(
+          Icons.check_rounded,
+          size: 12,
+          color: Colors.white,
+        ),
+      );
+    }
+    if (isCurrent) {
+      return Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: activeColor.withValues(alpha: 0.18),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: activeColor,
+            shape: BoxShape.circle,
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(color: inactiveColor, width: 2),
+      ),
     );
   }
 }

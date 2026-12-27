@@ -248,21 +248,63 @@ describe('DMEAS Step 1 Incidents Geo, SOS, and 2-Way Live Tracking (Isolated dme
       .get('/api/alerts?district=Colombo')
       .set('Authorization', `Bearer ${nearby3kmToken}`);
     assert.equal(verifiedAlertsRes.status, 200);
-    assert.equal(
-      verifiedAlertsRes.body.data.items.some(
-        (a) =>
-          a.sourceIncidentId === sosId &&
-          a.alertScope === 'district' &&
-          a.title.startsWith('URGENT:')
-      ),
-      true
+    const verifiedAlert = verifiedAlertsRes.body.data.items.find(
+      (a) =>
+        a.sourceIncidentId === sosId &&
+        a.alertScope === 'district' &&
+        a.title.startsWith('URGENT:')
     );
+    assert.ok(verifiedAlert);
+    assert.equal(verifiedAlert.safeCount, 0);
+    assert.equal(verifiedAlert.markedSafeByMe, false);
+
+    // Idempotent civilian "I'm Safe" check-in (calling twice must not duplicate)
+    const safe1 = await request(app)
+      .post(`/api/alerts/${verifiedAlert.id}/safe`)
+      .set('Authorization', `Bearer ${nearby3kmToken}`);
+    assert.equal(safe1.status, 200);
+    assert.equal(safe1.body.data.safeCount, 1);
+    assert.equal(safe1.body.data.markedSafeByMe, true);
+
+    const safe2 = await request(app)
+      .post(`/api/alerts/${verifiedAlert.id}/safe`)
+      .set('Authorization', `Bearer ${nearby3kmToken}`);
+    assert.equal(safe2.status, 200);
+    assert.equal(safe2.body.data.safeCount, 1);
+    assert.equal(safe2.body.data.markedSafeByMe, true);
+
+    // Officer & civilian GET /api/alerts should reflect safeCount & markedSafeByMe
+    const civAfterSafe = await request(app)
+      .get('/api/alerts?district=Colombo')
+      .set('Authorization', `Bearer ${nearby3kmToken}`);
+    const civMatched = civAfterSafe.body.data.items.find(
+      (a) => a.id === verifiedAlert.id
+    );
+    assert.equal(civMatched.safeCount, 1);
+    assert.equal(civMatched.markedSafeByMe, true);
+
+    const offAfterSafe = await request(app)
+      .get('/api/alerts?district=Colombo')
+      .set('Authorization', `Bearer ${officerToken}`);
+    const offMatched = offAfterSafe.body.data.items.find(
+      (a) => a.id === verifiedAlert.id
+    );
+    assert.equal(offMatched.safeCount, 1);
+    assert.equal(offMatched.markedSafeByMe, false);
+
+    const dispatchRes = await request(app)
+      .patch(`/api/incidents/${sosId}/status`)
+      .set('Authorization', `Bearer ${officerToken}`)
+      .send({ status: 'dispatched' });
+    assert.equal(dispatchRes.status, 200);
+    assert.equal(dispatchRes.body.data.incident.status, 'dispatched');
 
     const resolveRes = await request(app)
       .patch(`/api/incidents/${sosId}/status`)
       .set('Authorization', `Bearer ${officerToken}`)
       .send({ status: 'resolved' });
     assert.equal(resolveRes.status, 200);
+    assert.equal(resolveRes.body.data.incident.status, 'resolved');
     assert.equal(resolveRes.body.data.incident.liveTrackingActive, false);
 
     // 5. Strict officer district isolation: Colombo officer cannot see or access Ampara incident

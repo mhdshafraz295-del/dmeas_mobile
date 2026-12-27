@@ -95,6 +95,14 @@ class _OfficerStubAlertService implements AlertService {
   }
 
   @override
+  Future<ServiceResult<AlertSafeCheckInResult>> markAlertSafe(
+    int alertId,
+  ) async => const ServiceResult<AlertSafeCheckInResult>.success(
+    message: 'Marked as safe.',
+    data: AlertSafeCheckInResult(safeCount: 1, markedSafeByMe: true),
+  );
+
+  @override
   Future<ServiceResult<void>> deleteAlert(int alertId) async =>
       const ServiceResult<void>.success(message: 'Alert deleted');
 }
