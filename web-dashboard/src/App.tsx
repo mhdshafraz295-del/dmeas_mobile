@@ -7,6 +7,7 @@ import { AuthorityCoordinationPage } from './pages/AuthorityCoordinationPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { DashboardPage } from './pages/DashboardPage';
 const GisCommandPage = lazy(() => import('./pages/GisCommandPage').then((module) => ({ default: module.GisCommandPage })));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((module) => ({ default: module.AnalyticsPage })));
 import { LoginPage } from './pages/LoginPage';
 import { OfficerApplicationDetailPage } from './pages/OfficerApplicationDetailPage';
 import { OfficerApplicationsPage } from './pages/OfficerApplicationsPage';
@@ -58,6 +59,7 @@ export function App() {
               path="/authority-coordination"
               element={<RequireAdmin><AuthorityCoordinationPage /></RequireAdmin>}
             />
+            <Route path="/analytics" element={<RequireAdmin><Suspense fallback={<div className="empty-state">Loading analytics dashboard...</div>}><AnalyticsPage /></Suspense></RequireAdmin>} />
             <Route path="/gis" element={<RequireAdmin><Suspense fallback={<div className="empty-state">Loading GIS command center...</div>}><GisCommandPage /></Suspense></RequireAdmin>} />
             <Route
               path="/applications"

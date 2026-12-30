@@ -1,5 +1,6 @@
 import {
   BellRing,
+  BarChart3,
   Building2,
   FileCheck2,
   LayoutDashboard,
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/alerts', label: 'Emergency Alerts', icon: BellRing, end: false },
   { to: '/authority-coordination', label: 'Authority Coordination', icon: Building2, end: false },
+  { to: '/analytics', label: 'Reporting & Analytics', icon: BarChart3, end: false },
   { to: '/gis', label: 'GIS Command Center', icon: MapPinned, end: false },
   {
     to: '/applications',

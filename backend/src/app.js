@@ -5,6 +5,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { AlertController } from './controllers/alert.controller.js';
+import { AnalyticsController } from './controllers/analytics.controller.js';
 import { AuthorityDispatchController } from './controllers/authorityDispatch.controller.js';
 import { AuditLogController } from './controllers/auditLog.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
@@ -24,6 +25,7 @@ import {
 import { createDocumentUploadMiddleware } from './middleware/uploadDocument.js';
 import { createIncidentPhotoUploadMiddleware } from './middleware/uploadIncidentPhoto.js';
 import { AlertRepository } from './repositories/alert.repository.js';
+import { AnalyticsRepository } from './repositories/analytics.repository.js';
 import { AuthorityDispatchRepository } from './repositories/authorityDispatch.repository.js';
 import { AuditRepository } from './repositories/audit.repository.js';
 import { AuthRepository } from './repositories/auth.repository.js';
@@ -34,6 +36,7 @@ import { OfficerApplicationRepository } from './repositories/officerApplication.
 import { UserAdminRepository } from './repositories/userAdmin.repository.js';
 import { createApiRouter } from './routes/index.js';
 import { AlertService } from './services/alert.service.js';
+import { AnalyticsService } from './services/analytics.service.js';
 import { AuthorityDispatchService } from './services/authorityDispatch.service.js';
 import { AuthService } from './services/auth.service.js';
 import { DocumentStorageService } from './services/documentStorage.service.js';
@@ -119,6 +122,7 @@ export function createApp({
   const incidentRepository = new IncidentRepository(dbPool);
   const authorityDispatchRepository = new AuthorityDispatchRepository(dbPool);
   const gisRepository = new GisRepository(dbPool);
+  const analyticsRepository = new AnalyticsRepository(dbPool);
 
   const jwtService = new JwtService(env);
   const resolvedEmailService = emailService ?? new EmailService(env);
@@ -168,6 +172,7 @@ export function createApp({
   });
   incidentService.authorityDispatchService = authorityDispatchService;
   const gisService = new GisService({ repository: gisRepository });
+  const analyticsService = new AnalyticsService(analyticsRepository);
 
   const authenticate = createAuthenticateMiddleware({
     jwtService,
@@ -214,6 +219,7 @@ export function createApp({
   const incidentController = new IncidentController({ incidentService });
   const authorityDispatchController = new AuthorityDispatchController({ service: authorityDispatchService });
   const gisController = new GisController({ service: gisService });
+  const analyticsController = new AnalyticsController(analyticsService);
 
   app.use(
     '/api',
@@ -225,6 +231,7 @@ export function createApp({
       officerApplicationController,
       auditLogController,
       alertController,
+      analyticsController,
       incidentController,
       authorityDispatchController,
       gisController,
