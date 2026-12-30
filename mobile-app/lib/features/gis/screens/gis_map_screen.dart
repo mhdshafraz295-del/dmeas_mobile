@@ -508,8 +508,11 @@ class _GisMapScreenState extends State<GisMapScreen> {
 
   Widget _summary(ThemeData theme, int active, int mapped, int nearby) {
     final ColorScheme scheme = theme.colorScheme;
+    final double cardWidth = ((MediaQuery.sizeOf(context).width - 64) / 5)
+        .clamp(150.0, 340.0)
+        .toDouble();
     return SizedBox(
-      height: 100,
+      height: 112,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(
@@ -523,6 +526,7 @@ class _GisMapScreenState extends State<GisMapScreen> {
             icon: Icons.warning_amber_rounded,
             color: const Color(0xFFF97316),
             scheme: scheme,
+            width: cardWidth,
           ),
           _StatCard(
             label: 'Mapped incidents',
@@ -530,6 +534,7 @@ class _GisMapScreenState extends State<GisMapScreen> {
             icon: Icons.location_on_outlined,
             color: const Color(0xFF38BDF8),
             scheme: scheme,
+            width: cardWidth,
           ),
           _StatCard(
             label: 'Nearby · 5 km',
@@ -537,6 +542,7 @@ class _GisMapScreenState extends State<GisMapScreen> {
             icon: Icons.near_me_outlined,
             color: const Color(0xFF34D399),
             scheme: scheme,
+            width: cardWidth,
           ),
           _StatCard(
             label: 'Safe places',
@@ -544,6 +550,7 @@ class _GisMapScreenState extends State<GisMapScreen> {
             icon: Icons.health_and_safety_outlined,
             color: const Color(0xFFA78BFA),
             scheme: scheme,
+            width: cardWidth,
           ),
           _StatCard(
             label: 'Emergency zones',
@@ -551,6 +558,7 @@ class _GisMapScreenState extends State<GisMapScreen> {
             icon: Icons.shield_outlined,
             color: const Color(0xFFFBBF24),
             scheme: scheme,
+            width: cardWidth,
           ),
         ],
       ),
@@ -1058,17 +1066,18 @@ class _StatCard extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.scheme,
+    required this.width,
   });
   final String label, value;
   final IconData icon;
   final Color color;
   final ColorScheme scheme;
+  final double width;
   @override
   Widget build(BuildContext context) => Container(
-    width: 150,
-    height: 76,
-    margin: const EdgeInsets.only(right: 8),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    width: width,
+    height: 88,
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
     decoration: BoxDecoration(
       color: scheme.surface,
       borderRadius: BorderRadius.circular(15),
@@ -1087,6 +1096,7 @@ class _StatCard extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -1105,7 +1115,7 @@ class _StatCard extends StatelessWidget {
               Text(
                 label,
                 softWrap: true,
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9),
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
               ),
             ],
           ),
