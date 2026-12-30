@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -6,6 +6,7 @@ import { AlertsPage } from './pages/AlertsPage';
 import { AuthorityCoordinationPage } from './pages/AuthorityCoordinationPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { DashboardPage } from './pages/DashboardPage';
+const GisCommandPage = lazy(() => import('./pages/GisCommandPage').then((module) => ({ default: module.GisCommandPage })));
 import { LoginPage } from './pages/LoginPage';
 import { OfficerApplicationDetailPage } from './pages/OfficerApplicationDetailPage';
 import { OfficerApplicationsPage } from './pages/OfficerApplicationsPage';
@@ -57,6 +58,7 @@ export function App() {
               path="/authority-coordination"
               element={<RequireAdmin><AuthorityCoordinationPage /></RequireAdmin>}
             />
+            <Route path="/gis" element={<RequireAdmin><Suspense fallback={<div className="empty-state">Loading GIS command center...</div>}><GisCommandPage /></Suspense></RequireAdmin>} />
             <Route
               path="/applications"
               element={

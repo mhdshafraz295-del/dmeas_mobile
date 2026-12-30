@@ -1208,6 +1208,29 @@ class _ReportIncidentFormState extends State<ReportIncidentForm>
                       latitude: previewLat,
                       longitude: previewLng,
                       isApproximate: approx,
+                      onLocationSelected: (point) {
+                        final String district =
+                            LocationHelper.nearestSriLankaDistrict(
+                              point.latitude,
+                              point.longitude,
+                            );
+                        setState(() {
+                          _resolvedLocation = ResolvedLocation(
+                            latitude: point.latitude,
+                            longitude: point.longitude,
+                            matchedDistrict: district,
+                            suggestedLandmark: LocationHelper.formatCoordinates(
+                              point.latitude,
+                              point.longitude,
+                            ),
+                          );
+                          _district = district;
+                          _districtError = null;
+                          _locationController.text =
+                              'Pinned location · ${LocationHelper.formatCoordinates(point.latitude, point.longitude)}';
+                          _placeSuggestions = <PlaceSuggestion>[];
+                        });
+                      },
                       label: _locationController.text.trim().isNotEmpty
                           ? _locationController.text.trim()
                           : LocationHelper.safeDistrictName(_district),

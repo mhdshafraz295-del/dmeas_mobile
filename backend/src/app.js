@@ -9,6 +9,7 @@ import { AuthorityDispatchController } from './controllers/authorityDispatch.con
 import { AuditLogController } from './controllers/auditLog.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { HealthController } from './controllers/health.controller.js';
+import { GisController } from './controllers/gis.controller.js';
 import { IncidentController } from './controllers/incident.controller.js';
 import { OfficerApplicationController } from './controllers/officerApplication.controller.js';
 import { UserAdminController } from './controllers/userAdmin.controller.js';
@@ -28,6 +29,7 @@ import { AuditRepository } from './repositories/audit.repository.js';
 import { AuthRepository } from './repositories/auth.repository.js';
 import { HealthRepository } from './repositories/health.repository.js';
 import { IncidentRepository } from './repositories/incident.repository.js';
+import { GisRepository } from './repositories/gis.repository.js';
 import { OfficerApplicationRepository } from './repositories/officerApplication.repository.js';
 import { UserAdminRepository } from './repositories/userAdmin.repository.js';
 import { createApiRouter } from './routes/index.js';
@@ -38,6 +40,7 @@ import { DocumentStorageService } from './services/documentStorage.service.js';
 import { EmailService } from './services/email.service.js';
 import { HealthService } from './services/health.service.js';
 import { IncidentService } from './services/incident.service.js';
+import { GisService } from './services/gis.service.js';
 import { OfficerApplicationService } from './services/officerApplication.service.js';
 import { UserAdminService } from './services/userAdmin.service.js';
 import { UserService } from './services/user.service.js';
@@ -115,6 +118,7 @@ export function createApp({
   const alertRepository = new AlertRepository(dbPool, env.DB_NAME);
   const incidentRepository = new IncidentRepository(dbPool);
   const authorityDispatchRepository = new AuthorityDispatchRepository(dbPool);
+  const gisRepository = new GisRepository(dbPool);
 
   const jwtService = new JwtService(env);
   const resolvedEmailService = emailService ?? new EmailService(env);
@@ -163,6 +167,7 @@ export function createApp({
     escalationMinutes: env.MODULE3_ESCALATION_MINUTES,
   });
   incidentService.authorityDispatchService = authorityDispatchService;
+  const gisService = new GisService({ repository: gisRepository });
 
   const authenticate = createAuthenticateMiddleware({
     jwtService,
@@ -208,6 +213,7 @@ export function createApp({
   const alertController = new AlertController({ alertService });
   const incidentController = new IncidentController({ incidentService });
   const authorityDispatchController = new AuthorityDispatchController({ service: authorityDispatchService });
+  const gisController = new GisController({ service: gisService });
 
   app.use(
     '/api',
@@ -221,6 +227,7 @@ export function createApp({
       alertController,
       incidentController,
       authorityDispatchController,
+      gisController,
       authenticate,
       authenticateApplicant,
       uploadDocument,

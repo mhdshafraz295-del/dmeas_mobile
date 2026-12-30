@@ -18,6 +18,7 @@ import 'package:dmeas_mobile/features/auth/services/http_auth_service.dart';
 import 'package:dmeas_mobile/features/civilian/screens/civilian_dashboard_guard_screen.dart';
 import 'package:dmeas_mobile/features/civilian/screens/civilian_shell.dart';
 import 'package:dmeas_mobile/features/incidents/services/http_incident_service.dart';
+import 'package:dmeas_mobile/features/gis/services/http_gis_service.dart';
 import 'package:dmeas_mobile/features/officer/screens/officer_dashboard_guard_screen.dart';
 import 'package:dmeas_mobile/features/officer/screens/officer_home_screen.dart';
 import 'package:dmeas_mobile/features/officer/services/http_authority_dispatch_service.dart';
@@ -60,6 +61,7 @@ class _DmeasAppState extends State<DmeasApp> {
   late final AlertService _alertService;
   late final IncidentService _incidentService;
   late final HttpAuthorityDispatchService _authorityDispatchService;
+  late final HttpGisService _gisService;
   late final OfficerApplicationService _officerApplicationService;
 
   @override
@@ -77,6 +79,7 @@ class _DmeasAppState extends State<DmeasApp> {
         widget.incidentService ??
         HttpIncidentService(authRepository: _authRepository);
     _authorityDispatchService = HttpAuthorityDispatchService(authRepository: _authRepository);
+    _gisService = HttpGisService(authRepository: _authRepository);
     _officerApplicationService =
         widget.officerApplicationService ?? HttpOfficerApplicationService();
   }
@@ -173,12 +176,14 @@ class _DmeasAppState extends State<DmeasApp> {
           authRepository: _authRepository,
           alertService: _alertService,
           incidentService: _incidentService,
+          gisService: _gisService,
         );
       case AppRoutes.officerHome:
         page = OfficerHomeScreen(
           authRepository: _authRepository,
           alertService: _alertService,
           incidentService: _incidentService,
+          gisService: _gisService,
           authorityDispatchService: _authorityDispatchService,
         );
       case AppRoutes.civilianDashboard:

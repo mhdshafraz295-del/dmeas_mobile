@@ -51,8 +51,19 @@ abstract class IncidentService {
   String? resolvePhotoUrl(String? photoUrl);
 }
 
+abstract interface class OfficerLocationService {
+  Future<ServiceResult<void>> shareOfficerLocation({
+    required double latitude,
+    required double longitude,
+    int? teamId,
+    bool sharingActive = true,
+  });
+
+  Future<ServiceResult<int?>> getActiveTeamForIncident(int incidentId);
+}
+
 /// Live HTTP implementation wired to Step 1 `/api/incidents` & `/api/auth/location`.
-class HttpIncidentService implements IncidentService {
+class HttpIncidentService implements IncidentService, OfficerLocationService {
   HttpIncidentService({
     required this.authRepository,
     http.Client? client,
@@ -441,6 +452,122 @@ class HttpIncidentService implements IncidentService {
   }
 
   @override
+  Future<ServiceResult<void>> shareOfficerLocation({
+    required double latitude,
+    required double longitude,
+    int? teamId,
+    bool sharingActive = true,
+  }) async {
+    final AuthSession? session = await authRepository.checkCurrentSession();
+    if (session == null || session.accessToken.isEmpty) {
+      return const ServiceResult<void>.failure(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+    try {
+      final http.Response response = await _client
+          .post(
+            Uri.parse('$_baseUrl/api/gis/locations'),
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${session.accessToken}',
+            },
+            body: jsonEncode(<String, Object?>{
+              'latitude': latitude,
+              'longitude': longitude,
+              'team_id': ?teamId,
+              'sharing_active': sharingActive,
+            }),
+          )
+          .timeout(timeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ServiceResult<void>.success(
+          message: sharingActive
+              ? 'Officer location sharing is active.'
+              : 'Officer location sharing stopped.',
+        );
+      }
+      return _mapError<void>(
+        response.statusCode,
+        _tryDecode(response.body),
+        fallback: 'Unable to update officer location sharing.',
+      );
+    } on TimeoutException {
+      return const ServiceResult<void>.unavailable(
+        'Location update timed out.',
+      );
+    } catch (_) {
+      return const ServiceResult<void>.unavailable(
+        'Unable to update officer location sharing right now.',
+      );
+    }
+  }
+
+  @override
+  Future<ServiceResult<int?>> getActiveTeamForIncident(int incidentId) async {
+    final AuthSession? session = await authRepository.checkCurrentSession();
+    if (session == null || session.accessToken.isEmpty) {
+      return const ServiceResult<int?>.failure(
+        'Your session has expired. Please sign in again.',
+      );
+    }
+    try {
+      final http.Response response = await _client
+          .get(
+            Uri.parse('$_baseUrl/api/module3/incidents/$incidentId'),
+            headers: <String, String>{
+              'Accept': 'application/json',
+              'Authorization': 'Bearer ${session.accessToken}',
+            },
+          )
+          .timeout(timeout);
+      final Map<String, Object?>? body = _tryDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return _mapError<int?>(
+          response.statusCode,
+          body,
+          fallback: 'Unable to load assigned response team.',
+        );
+      }
+      final Map<String, Object?>? data = body?['data'] is Map<String, Object?>
+          ? body!['data'] as Map<String, Object?>
+          : null;
+      final Object? raw = data?['assignments'];
+      if (raw is List<Object?>) {
+        for (final Object? item in raw) {
+          if (item is Map<String, Object?> &&
+              const <String>{
+                'assigned',
+                'dispatched',
+                'arrived',
+              }.contains(item['status'])) {
+            final int? id = _readInt(item['teamId']);
+            if (id != null) {
+              return ServiceResult<int?>.success(
+                message: 'Assigned response team loaded.',
+                data: id,
+              );
+            }
+          }
+        }
+      }
+      return const ServiceResult<int?>.success(
+        message: 'No active response team is assigned.',
+        data: null,
+      );
+    } on TimeoutException {
+      return const ServiceResult<int?>.unavailable(
+        'Response team request timed out.',
+      );
+    } catch (_) {
+      return const ServiceResult<int?>.unavailable(
+        'Unable to load the assigned response team.',
+      );
+    }
+  }
+
+  @override
   Future<ServiceResult<IncidentReport>> updateReporterLocation({
     required int incidentId,
     required double latitude,
@@ -471,8 +598,7 @@ class HttpIncidentService implements IncidentService {
 
       final Map<String, Object?>? body = _tryDecode(response.body);
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        final Map<String, Object?>? data =
-            body?['data'] is Map<String, Object?>
+        final Map<String, Object?>? data = body?['data'] is Map<String, Object?>
             ? body!['data'] as Map<String, Object?>
             : null;
         final Object? rawIncident = data?['incident'];

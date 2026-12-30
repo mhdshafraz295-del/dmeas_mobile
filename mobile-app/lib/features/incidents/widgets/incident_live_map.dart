@@ -423,6 +423,7 @@ class LocationPreviewMap extends StatelessWidget {
     this.label,
     this.height = 140,
     this.isApproximate = false,
+    this.onLocationSelected,
   });
 
   final double latitude;
@@ -430,6 +431,7 @@ class LocationPreviewMap extends StatelessWidget {
   final String? label;
   final double height;
   final bool isApproximate;
+  final ValueChanged<LatLng>? onLocationSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -454,6 +456,9 @@ class LocationPreviewMap extends StatelessWidget {
               options: MapOptions(
                 initialCenter: target,
                 initialZoom: isApproximate ? 11.5 : 14.5,
+                onTap: onLocationSelected == null
+                    ? null
+                    : (_, LatLng point) => onLocationSelected!(point),
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
                 ),

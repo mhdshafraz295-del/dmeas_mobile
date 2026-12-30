@@ -6,6 +6,7 @@ import { createAuthorityDispatchRouter } from './authorityDispatch.routes.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createHealthRouter } from './health.routes.js';
 import { createIncidentRouter } from './incident.routes.js';
+import { createGisRouter } from './gis.routes.js';
 import { createOfficerApplicationRouter } from './officerApplication.routes.js';
 import { createUserRouter } from './user.routes.js';
 
@@ -19,6 +20,7 @@ export function createApiRouter({
   alertController,
   incidentController,
   authorityDispatchController,
+  gisController,
   authenticate,
   authenticateApplicant,
   uploadDocument,
@@ -84,5 +86,6 @@ export function createApiRouter({
     })
   );
   router.use('/module3', createAuthorityDispatchRouter({ controller: authorityDispatchController, authenticate }));
+  router.use('/gis', createGisRouter({ controller: gisController, authenticate }));
   return router;
 }

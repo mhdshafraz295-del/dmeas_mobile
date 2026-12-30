@@ -10,6 +10,8 @@ import 'package:dmeas_mobile/features/civilian/screens/account_screen.dart';
 import 'package:dmeas_mobile/features/civilian/screens/emergency_screen.dart';
 import 'package:dmeas_mobile/features/incidents/screens/report_hub_screen.dart';
 import 'package:dmeas_mobile/features/incidents/services/http_incident_service.dart';
+import 'package:dmeas_mobile/features/gis/screens/gis_map_screen.dart';
+import 'package:dmeas_mobile/features/gis/services/http_gis_service.dart';
 
 /// 4-Tab Civilian Shell: Alerts | Report | Emergency | Account.
 class CivilianShell extends StatefulWidget {
@@ -19,12 +21,14 @@ class CivilianShell extends StatefulWidget {
     required this.alertService,
     required this.incidentService,
     this.locationHelper = const LocationHelper(),
+    this.gisService,
   });
 
   final AuthRepository authRepository;
   final AlertService alertService;
   final IncidentService incidentService;
   final LocationHelper locationHelper;
+  final GisDataService? gisService;
 
   @override
   State<CivilianShell> createState() => _CivilianShellState();
@@ -32,6 +36,8 @@ class CivilianShell extends StatefulWidget {
 
 class _CivilianShellState extends State<CivilianShell> {
   static const String _prefLangKey = 'dmeas_preferred_alert_language';
+  late final GisDataService _gisService =
+      widget.gisService ?? HttpGisService(authRepository: widget.authRepository);
 
   int _selectedIndex = 0;
   AlertLanguage _preferredLanguage = AlertLanguage.en;
@@ -98,6 +104,10 @@ class _CivilianShellState extends State<CivilianShell> {
             onLanguageChanged: _setPreferredLanguage,
             locationHelper: widget.locationHelper,
           ),
+          GisMapScreen(
+            incidentService: widget.incidentService,
+            gisService: _gisService,
+          ),
         ],
       ),
       bottomNavigationBar: Container(
@@ -131,6 +141,11 @@ class _CivilianShellState extends State<CivilianShell> {
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
               label: 'Account',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.map_outlined),
+              selectedIcon: Icon(Icons.map_rounded),
+              label: 'GIS Map',
             ),
           ],
         ),

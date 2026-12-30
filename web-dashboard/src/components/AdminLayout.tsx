@@ -3,6 +3,7 @@ import {
   Building2,
   FileCheck2,
   LayoutDashboard,
+  MapPinned,
   LogOut,
   Menu,
   RefreshCw,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/alerts', label: 'Emergency Alerts', icon: BellRing, end: false },
   { to: '/authority-coordination', label: 'Authority Coordination', icon: Building2, end: false },
+  { to: '/gis', label: 'GIS Command Center', icon: MapPinned, end: false },
   {
     to: '/applications',
     label: 'Officer Applications',

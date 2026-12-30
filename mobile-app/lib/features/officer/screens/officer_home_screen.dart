@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:dmeas_mobile/app/routes.dart';
 import 'package:dmeas_mobile/core/services/location_helper.dart';
@@ -15,6 +15,8 @@ import 'package:dmeas_mobile/features/officer/screens/create_alert_screen.dart';
 import 'package:dmeas_mobile/features/officer/screens/incident_map_screen.dart';
 import 'package:dmeas_mobile/features/officer/screens/officer_dispatch_screen.dart';
 import 'package:dmeas_mobile/features/officer/services/http_authority_dispatch_service.dart';
+import 'package:dmeas_mobile/features/gis/screens/gis_map_screen.dart';
+import 'package:dmeas_mobile/features/gis/services/http_gis_service.dart';
 
 /// Officer Command Screen for authenticated Emergency Officers.
 ///
@@ -27,12 +29,14 @@ class OfficerHomeScreen extends StatefulWidget {
     required this.alertService,
     this.incidentService,
     this.authorityDispatchService,
+    this.gisService,
   });
 
   final AuthRepository authRepository;
   final AlertService alertService;
   final IncidentService? incidentService;
   final HttpAuthorityDispatchService? authorityDispatchService;
+  final GisDataService? gisService;
 
   @override
   State<OfficerHomeScreen> createState() => _OfficerHomeScreenState();
@@ -276,6 +280,20 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
           child: Divider(height: 1, color: borderColor),
         ),
         actions: <Widget>[
+          if (widget.gisService != null && widget.incidentService != null)
+            IconButton(
+              tooltip: 'Open GIS command map',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => GisMapScreen(
+                    incidentService: widget.incidentService!,
+                    gisService: widget.gisService!,
+                    allowLocationHistory: true,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.map_outlined),
+            ),
           IconButton(
             tooltip: _selectedTab == 0 ? 'Refresh alerts' : 'Refresh reports',
             onPressed: _selectedTab == 0
@@ -810,6 +828,7 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
                                             builder: (BuildContext _) =>
                                                 IncidentMapScreen(
                                                   report: report,
+                                                  incidentService: widget.incidentService,
                                                 ),
                                           ),
                                         );
@@ -1351,7 +1370,7 @@ class _OfficerIncidentReviewSheetState
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (BuildContext _) =>
-                                IncidentMapScreen(report: widget.report),
+                                IncidentMapScreen(report: widget.report, incidentService: widget.incidentService),
                           ),
                         );
                       },

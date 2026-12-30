@@ -9,6 +9,7 @@ import 'package:dmeas_mobile/core/services/location_helper.dart';
 import 'package:dmeas_mobile/core/theme/app_colors.dart';
 import 'package:dmeas_mobile/core/theme/app_spacing.dart';
 import 'package:dmeas_mobile/features/incidents/models/incident.dart';
+import 'package:dmeas_mobile/features/incidents/services/http_incident_service.dart';
 import 'package:dmeas_mobile/features/incidents/widgets/incident_live_map.dart';
 
 const String _osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -23,15 +24,27 @@ const String _osmUserAgentPackage = 'com.example.dmeas_mobile';
 /// - PickMe-style driving route via OSRM (with straight-line fallback) plus
 ///   distance (km) and estimated travel time.
 class IncidentMapScreen extends StatefulWidget {
-  const IncidentMapScreen({super.key, required this.report});
+  const IncidentMapScreen({
+    super.key,
+    required this.report,
+    this.incidentService,
+  });
 
   final IncidentReport report;
+  final IncidentService? incidentService;
 
   @override
   State<IncidentMapScreen> createState() => _IncidentMapScreenState();
 }
 
 class _IncidentMapScreenState extends State<IncidentMapScreen> {
+  OfficerLocationService? get _locationSharing {
+    final IncidentService? service = widget.incidentService;
+    return service is OfficerLocationService
+        ? service as OfficerLocationService
+        : null;
+  }
+
   final MapController _mapController = MapController();
 
   LatLng? _officerPosition;
@@ -47,6 +60,8 @@ class _IncidentMapScreenState extends State<IncidentMapScreen> {
 
   StreamSubscription<Position>? _positionSub;
   LatLng? _lastRoutedOrigin;
+  DateTime? _lastSharedAt;
+  int? _activeTeamId;
 
   LatLng get _disasterPoint =>
       LatLng(widget.report.latitude!, widget.report.longitude!);
@@ -63,6 +78,15 @@ class _IncidentMapScreenState extends State<IncidentMapScreen> {
 
   @override
   void dispose() {
+    final LatLng? lastPosition = _officerPosition;
+    if (_isNavigating && lastPosition != null) {
+      _locationSharing?.shareOfficerLocation(
+        latitude: lastPosition.latitude,
+        longitude: lastPosition.longitude,
+        teamId: _activeTeamId,
+        sharingActive: false,
+      );
+    }
     _positionSub?.cancel();
     _mapController.dispose();
     super.dispose();
@@ -155,20 +179,45 @@ class _IncidentMapScreenState extends State<IncidentMapScreen> {
 
   Future<void> _toggleNavigation() async {
     if (_isNavigating) {
+      final LatLng? lastPosition = _officerPosition;
       setState(() => _isNavigating = false);
+      if (lastPosition != null) {
+        await _locationSharing?.shareOfficerLocation(
+          latitude: lastPosition.latitude,
+          longitude: lastPosition.longitude,
+          teamId: _activeTeamId,
+          sharingActive: false,
+        );
+      }
       _startPositionStream();
       _fitCameraToBoth();
       return;
     }
 
     setState(() => _isNavigating = true);
+    final teamResult = await _locationSharing?.getActiveTeamForIncident(
+      widget.report.id,
+    );
+    _activeTeamId = teamResult?.data;
     if (_officerPosition != null) {
+      _lastSharedAt = DateTime.now();
+      await _locationSharing?.shareOfficerLocation(
+        latitude: _officerPosition!.latitude,
+        longitude: _officerPosition!.longitude,
+        teamId: _activeTeamId,
+      );
       _mapController.move(_officerPosition!, 16.8);
       _startPositionStream();
       await _loadRoute(_officerPosition!);
     } else {
       await _initOfficerLocation();
       if (mounted && _isNavigating && _officerPosition != null) {
+        _lastSharedAt = DateTime.now();
+        await _locationSharing?.shareOfficerLocation(
+          latitude: _officerPosition!.latitude,
+          longitude: _officerPosition!.longitude,
+          teamId: _activeTeamId,
+        );
         _mapController.move(_officerPosition!, 16.8);
       }
     }
@@ -208,6 +257,19 @@ class _IncidentMapScreenState extends State<IncidentMapScreen> {
       _isLoadingGps = false;
       _locationNotice = null;
     });
+
+    final DateTime now = DateTime.now();
+    if (_isNavigating &&
+        _locationSharing != null &&
+        (_lastSharedAt == null ||
+            now.difference(_lastSharedAt!) >= const Duration(seconds: 15))) {
+      _lastSharedAt = now;
+      await _locationSharing!.shareOfficerLocation(
+        latitude: nextOrigin.latitude,
+        longitude: nextOrigin.longitude,
+        teamId: _activeTeamId,
+      );
+    }
 
     final bool movedEnough =
         _lastRoutedOrigin == null ||
