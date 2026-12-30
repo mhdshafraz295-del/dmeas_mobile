@@ -509,10 +509,13 @@ class _GisMapScreenState extends State<GisMapScreen> {
   Widget _summary(ThemeData theme, int active, int mapped, int nearby) {
     final ColorScheme scheme = theme.colorScheme;
     return SizedBox(
-      height: 84,
+      height: 100,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 8,
+        ),
         children: <Widget>[
           _StatCard(
             label: 'Active incidents',
@@ -1063,8 +1066,9 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: 150,
+    height: 76,
     margin: const EdgeInsets.only(right: 8),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     decoration: BoxDecoration(
       color: scheme.surface,
       borderRadius: BorderRadius.circular(15),
@@ -1086,18 +1090,21 @@ class _StatCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Text(
-                value,
-                style: TextStyle(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
                 ),
               ),
               Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                softWrap: true,
                 style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 9),
               ),
             ],
