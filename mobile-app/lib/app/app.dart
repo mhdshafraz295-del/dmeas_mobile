@@ -20,6 +20,7 @@ import 'package:dmeas_mobile/features/civilian/screens/civilian_shell.dart';
 import 'package:dmeas_mobile/features/incidents/services/http_incident_service.dart';
 import 'package:dmeas_mobile/features/officer/screens/officer_dashboard_guard_screen.dart';
 import 'package:dmeas_mobile/features/officer/screens/officer_home_screen.dart';
+import 'package:dmeas_mobile/features/officer/services/http_authority_dispatch_service.dart';
 import 'package:dmeas_mobile/features/officer_application/models/officer_application_models.dart';
 import 'package:dmeas_mobile/features/officer_application/screens/officer_activation_screen.dart';
 import 'package:dmeas_mobile/features/officer_application/screens/officer_application_screen.dart';
@@ -58,6 +59,7 @@ class _DmeasAppState extends State<DmeasApp> {
   late final AuthRepository _authRepository;
   late final AlertService _alertService;
   late final IncidentService _incidentService;
+  late final HttpAuthorityDispatchService _authorityDispatchService;
   late final OfficerApplicationService _officerApplicationService;
 
   @override
@@ -74,6 +76,7 @@ class _DmeasAppState extends State<DmeasApp> {
     _incidentService =
         widget.incidentService ??
         HttpIncidentService(authRepository: _authRepository);
+    _authorityDispatchService = HttpAuthorityDispatchService(authRepository: _authRepository);
     _officerApplicationService =
         widget.officerApplicationService ?? HttpOfficerApplicationService();
   }
@@ -176,6 +179,7 @@ class _DmeasAppState extends State<DmeasApp> {
           authRepository: _authRepository,
           alertService: _alertService,
           incidentService: _incidentService,
+          authorityDispatchService: _authorityDispatchService,
         );
       case AppRoutes.civilianDashboard:
         page = const CivilianDashboardGuardScreen();

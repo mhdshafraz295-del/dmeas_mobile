@@ -119,6 +119,7 @@ export class IncidentService {
     this.alertRepository = alertRepository;
     this.auditRepository = auditRepository;
     this.emailService = emailService;
+    this.authorityDispatchService = null;
   }
 
   async listIncidents({
@@ -390,6 +391,16 @@ export class IncidentService {
         helpNearbyCount,
         routeAlertNearbyCount,
       });
+    }
+
+    // Module 3 authority routing is additive to the existing responder notice.
+    // Missing directory entries do not block civilian incident reporting.
+    if (this.authorityDispatchService && effectiveDistrict !== 'Unknown') {
+      this.authorityDispatchService
+        .routeIncident(incident.id, { userId: null, role: 'system' })
+        .catch((error) => {
+          console.error(`[DMEAS][AuthorityRouting] Incident #${incident.id}: ${error.message}`);
+        });
     }
 
     const message = isSos

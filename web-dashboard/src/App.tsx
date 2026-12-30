@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AlertsPage } from './pages/AlertsPage';
+import { AuthorityCoordinationPage } from './pages/AuthorityCoordinationPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
@@ -51,6 +52,10 @@ export function App() {
                   <AlertsPage />
                 </RequireAdmin>
               }
+            />
+            <Route
+              path="/authority-coordination"
+              element={<RequireAdmin><AuthorityCoordinationPage /></RequireAdmin>}
             />
             <Route
               path="/applications"

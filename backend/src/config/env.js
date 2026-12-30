@@ -87,6 +87,7 @@ const envSchema = z.object({
     .default(5 * 1024 * 1024),
   OFFICER_MAX_DOCUMENTS_PER_APP: z.coerce.number().int().min(1).max(10).default(3),
   OFFICER_ACTIVATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
+  MODULE3_ESCALATION_MINUTES: z.coerce.number().int().min(1).max(1440).default(10),
 
   // Optional real SMTP provider configuration (honest 503 if unconfigured)
   SMTP_HOST: optionalTrimmedString,

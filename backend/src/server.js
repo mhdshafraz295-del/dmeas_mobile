@@ -12,9 +12,17 @@ const server = app.listen(env.PORT, env.HOST, () => {
   );
 });
 
+const escalationTimer = setInterval(() => {
+  app.locals.authorityDispatchService.processDueEscalations().catch((error) => {
+    console.error(`[DMEAS][Escalation] Scheduler error: ${error.message}`);
+  });
+}, 60_000);
+escalationTimer.unref();
+
 async function shutdown(signal) {
   console.log(`[DMEAS] Received ${signal}. Shutting down gracefully...`);
   server.close(async () => {
+    clearInterval(escalationTimer);
     try {
       await dbPool.end();
     } finally {

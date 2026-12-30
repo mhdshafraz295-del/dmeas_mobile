@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { createAdminAuditLogRouter } from './adminAuditLog.routes.js';
 import { createAdminOfficerApplicationRouter } from './adminOfficerApplication.routes.js';
 import { createAlertRouter } from './alert.routes.js';
+import { createAuthorityDispatchRouter } from './authorityDispatch.routes.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createHealthRouter } from './health.routes.js';
 import { createIncidentRouter } from './incident.routes.js';
@@ -17,6 +18,7 @@ export function createApiRouter({
   auditLogController,
   alertController,
   incidentController,
+  authorityDispatchController,
   authenticate,
   authenticateApplicant,
   uploadDocument,
@@ -81,5 +83,6 @@ export function createApiRouter({
       uploadIncidentPhoto,
     })
   );
+  router.use('/module3', createAuthorityDispatchRouter({ controller: authorityDispatchController, authenticate }));
   return router;
 }

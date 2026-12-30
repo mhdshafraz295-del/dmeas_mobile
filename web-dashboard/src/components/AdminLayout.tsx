@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Building2,
   FileCheck2,
   LayoutDashboard,
   LogOut,
@@ -20,6 +21,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/alerts', label: 'Emergency Alerts', icon: BellRing, end: false },
+  { to: '/authority-coordination', label: 'Authority Coordination', icon: Building2, end: false },
   {
     to: '/applications',
     label: 'Officer Applications',

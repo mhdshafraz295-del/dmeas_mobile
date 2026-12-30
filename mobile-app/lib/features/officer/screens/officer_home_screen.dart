@@ -13,6 +13,8 @@ import 'package:dmeas_mobile/features/incidents/models/incident.dart';
 import 'package:dmeas_mobile/features/incidents/services/http_incident_service.dart';
 import 'package:dmeas_mobile/features/officer/screens/create_alert_screen.dart';
 import 'package:dmeas_mobile/features/officer/screens/incident_map_screen.dart';
+import 'package:dmeas_mobile/features/officer/screens/officer_dispatch_screen.dart';
+import 'package:dmeas_mobile/features/officer/services/http_authority_dispatch_service.dart';
 
 /// Officer Command Screen for authenticated Emergency Officers.
 ///
@@ -24,11 +26,13 @@ class OfficerHomeScreen extends StatefulWidget {
     required this.authRepository,
     required this.alertService,
     this.incidentService,
+    this.authorityDispatchService,
   });
 
   final AuthRepository authRepository;
   final AlertService alertService;
   final IncidentService? incidentService;
+  final HttpAuthorityDispatchService? authorityDispatchService;
 
   @override
   State<OfficerHomeScreen> createState() => _OfficerHomeScreenState();
@@ -108,6 +112,7 @@ class _OfficerHomeScreenState extends State<OfficerHomeScreen> {
       builder: (BuildContext _) => _OfficerIncidentReviewSheet(
         report: report,
         incidentService: svc,
+        authorityDispatchService: widget.authorityDispatchService,
       ),
     );
     if (updated == true && mounted) {
@@ -1212,10 +1217,12 @@ class _OfficerIncidentReviewSheet extends StatefulWidget {
   const _OfficerIncidentReviewSheet({
     required this.report,
     required this.incidentService,
+    this.authorityDispatchService,
   });
 
   final IncidentReport report;
   final IncidentService incidentService;
+  final HttpAuthorityDispatchService? authorityDispatchService;
 
   @override
   State<_OfficerIncidentReviewSheet> createState() =>
@@ -1410,6 +1417,21 @@ class _OfficerIncidentReviewSheetState
                       ),
                     ],
                   ],
+                ),
+              ],
+              if (widget.authorityDispatchService != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.md),
+                OutlinedButton.icon(
+                  onPressed: _isSaving ? null : () {
+                    Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => OfficerDispatchScreen(
+                        report: widget.report,
+                        service: widget.authorityDispatchService!,
+                      ),
+                    ));
+                  },
+                  icon: const Icon(Icons.hub_outlined),
+                  label: const Text('Authority Coordination & Dispatch'),
                 ),
               ],
               if (_error != null) ...<Widget>[

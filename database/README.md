@@ -17,6 +17,13 @@ database/
   migrations/
     001_module7_schema.sql      # Non-destructive schema & constraints (9 tables)
     002_required_roles.sql      # Reference seed for civilian, officer, admin only
+    003_module2_emergency_alerts.sql
+    004_module2_trilingual_alerts.sql
+    005_incidents.sql
+    006_incidents_geo_photo.sql
+  007_alerts_geo_scope.sql
+  008_alert_safe_checkins.sql
+  009_module3_authority_dispatch.sql # Additive authority, notification, team, assignment, and escalation tables
   verification/
     verify_module7.sql          # Read-only verification queries
   README.md
@@ -56,6 +63,22 @@ mysql -u <DB_USER> -p < database/migrations/002_required_roles.sql
 # Run read-only verification
 mysql -u <DB_USER> -p < database/verification/verify_module7.sql
 ```
+
+### Module 3: Authority Coordination and Dispatch
+
+After migrations `001` through `008` have been applied, apply the additive
+Module 3 migration from the `database` directory:
+
+```powershell
+mysql -u <DB_USER> -p < database/009_module3_authority_dispatch.sql
+```
+
+This migration creates the authority directory, response teams, authority
+notification history, incident team assignments, and escalation history. It
+does not delete or rewrite existing incident or user records. Re-running it
+does not recreate existing tables. No additional database migration is needed
+for notification retries or escalation acknowledgement/closure; those actions
+use the existing notification and escalation columns.
 
 ---
 

@@ -5,6 +5,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { AlertController } from './controllers/alert.controller.js';
+import { AuthorityDispatchController } from './controllers/authorityDispatch.controller.js';
 import { AuditLogController } from './controllers/auditLog.controller.js';
 import { AuthController } from './controllers/auth.controller.js';
 import { HealthController } from './controllers/health.controller.js';
@@ -22,6 +23,7 @@ import {
 import { createDocumentUploadMiddleware } from './middleware/uploadDocument.js';
 import { createIncidentPhotoUploadMiddleware } from './middleware/uploadIncidentPhoto.js';
 import { AlertRepository } from './repositories/alert.repository.js';
+import { AuthorityDispatchRepository } from './repositories/authorityDispatch.repository.js';
 import { AuditRepository } from './repositories/audit.repository.js';
 import { AuthRepository } from './repositories/auth.repository.js';
 import { HealthRepository } from './repositories/health.repository.js';
@@ -30,6 +32,7 @@ import { OfficerApplicationRepository } from './repositories/officerApplication.
 import { UserAdminRepository } from './repositories/userAdmin.repository.js';
 import { createApiRouter } from './routes/index.js';
 import { AlertService } from './services/alert.service.js';
+import { AuthorityDispatchService } from './services/authorityDispatch.service.js';
 import { AuthService } from './services/auth.service.js';
 import { DocumentStorageService } from './services/documentStorage.service.js';
 import { EmailService } from './services/email.service.js';
@@ -61,7 +64,17 @@ export function createApp({
         if (!origin) {
           return callback(null, true);
         }
-        if (allowedOrigins.has(origin)) {
+        let isLocalFlutterWebOrigin = false;
+        try {
+          const parsedOrigin = new URL(origin);
+          isLocalFlutterWebOrigin =
+            parsedOrigin.protocol === 'http:' &&
+            (parsedOrigin.hostname === 'localhost' ||
+              parsedOrigin.hostname === '127.0.0.1');
+        } catch {
+          isLocalFlutterWebOrigin = false;
+        }
+        if (allowedOrigins.has(origin) || isLocalFlutterWebOrigin) {
           return callback(null, true);
         }
         const corsError = new Error('Origin denied by CORS policy.');
@@ -101,6 +114,7 @@ export function createApp({
   const userAdminRepository = new UserAdminRepository(dbPool);
   const alertRepository = new AlertRepository(dbPool, env.DB_NAME);
   const incidentRepository = new IncidentRepository(dbPool);
+  const authorityDispatchRepository = new AuthorityDispatchRepository(dbPool);
 
   const jwtService = new JwtService(env);
   const resolvedEmailService = emailService ?? new EmailService(env);
@@ -141,6 +155,14 @@ export function createApp({
     auditRepository,
     emailService: resolvedEmailService,
   });
+  const authorityDispatchService = new AuthorityDispatchService({
+    repository: authorityDispatchRepository,
+    incidentService,
+    emailService: resolvedEmailService,
+    auditRepository,
+    escalationMinutes: env.MODULE3_ESCALATION_MINUTES,
+  });
+  incidentService.authorityDispatchService = authorityDispatchService;
 
   const authenticate = createAuthenticateMiddleware({
     jwtService,
@@ -185,6 +207,7 @@ export function createApp({
   const auditLogController = new AuditLogController({ auditRepository });
   const alertController = new AlertController({ alertService });
   const incidentController = new IncidentController({ incidentService });
+  const authorityDispatchController = new AuthorityDispatchController({ service: authorityDispatchService });
 
   app.use(
     '/api',
@@ -197,6 +220,7 @@ export function createApp({
       auditLogController,
       alertController,
       incidentController,
+      authorityDispatchController,
       authenticate,
       authenticateApplicant,
       uploadDocument,
@@ -204,6 +228,8 @@ export function createApp({
       authRateLimiters,
     })
   );
+
+  app.locals.authorityDispatchService = authorityDispatchService;
 
   app.use(notFoundHandler);
   app.use(errorHandler);
